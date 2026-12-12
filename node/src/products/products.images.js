@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
+const sharp = require('sharp');
 const { httpError } = require('../auth/auth.middleware');
 
 // Product photos live on local disk for now (the storage decision is revisited
@@ -14,6 +15,10 @@ const PUBLIC_PREFIX = '/uploads/products/';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES_PER_REQUEST = 8;
+// Stored photos are redrawn at most this wide or tall; larger pictures are refused
+// before they are decoded, so a tiny file cannot unpack into a huge image.
+const MAX_STORED_SIDE = 2000;
+const MAX_INPUT_PIXELS = 40_000_000;
 
 // The type is decided from the file's own first bytes, never from the name or the
 // Content-Type header the client sent.
@@ -57,12 +62,19 @@ async function storePhotos(files) {
     return { file, type };
   });
 
+  // Each photo is opened and saved again, so only the picture itself is kept. Code
+  // hidden after a real JPG/PNG header, extra chunks and EXIF data (GPS) are dropped,
+  // and a file that is not a whole, readable picture is refused.
+  for (const item of typed) {
+    item.data = await redrawPhoto(item.file, item.type);
+  }
+
   await fs.promises.mkdir(PRODUCTS_DIR, { recursive: true });
   const written = [];
   try {
-    for (const { file, type } of typed) {
+    for (const { type, data } of typed) {
       const name = `${crypto.randomUUID()}.${type}`;
-      await fs.promises.writeFile(path.join(PRODUCTS_DIR, name), file.buffer, { flag: 'wx' });
+      await fs.promises.writeFile(path.join(PRODUCTS_DIR, name), data, { flag: 'wx' });
       written.push(name);
     }
   } catch (err) {
@@ -70,6 +82,17 @@ async function storePhotos(files) {
     throw err;
   }
   return written.map((name) => `${PUBLIC_PREFIX}${name}`);
+}
+
+async function redrawPhoto(file, type) {
+  try {
+    const image = sharp(file.buffer, { failOn: 'error', limitInputPixels: MAX_INPUT_PIXELS })
+      .rotate()
+      .resize({ width: MAX_STORED_SIDE, height: MAX_STORED_SIDE, fit: 'inside', withoutEnlargement: true });
+    return await (type === 'png' ? image.png() : image.jpeg({ quality: 85, mozjpeg: true })).toBuffer();
+  } catch {
+    throw httpError(400, `"${file.originalname}" is damaged or is not a real photo.`, 'BAD_FILE_TYPE');
+  }
 }
 
 // Deletes a stored photo by its public URL. Only names this module generated are
