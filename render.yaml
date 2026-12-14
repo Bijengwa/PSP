@@ -1,0 +1,67 @@
+# Render Blueprint: one web service (API + built web app on one origin),
+# a Postgres database and a Key Value (Redis) store for office sessions.
+# New > Blueprint in the Render dashboard reads this file from the repo.
+# Plans are free. Free limits: the web service sleeps after 15 minutes without
+# visitors, the free database expires after 30 days, and the service's disk is
+# wiped on every deploy or restart (uploaded product photos are lost).
+
+databases:
+  - name: psp-db
+    plan: free
+    region: frankfurt
+    databaseName: psp
+    user: psp
+
+services:
+  - type: keyvalue
+    name: psp-sessions
+    plan: free
+    region: frankfurt
+    ipAllowList: [] # reachable only from services in this Render account
+    maxmemoryPolicy: noeviction # sessions must never be dropped to free memory
+
+  - type: web
+    name: psp
+    runtime: node
+    plan: free
+    region: frankfurt
+    # NODE_ENV=production is set during the build too, so the web build asks for its dev tools.
+    buildCommand: cd web && npm ci --include=dev && npm run build && cd ../node && npm ci --omit=dev
+    # Migrations on every start (safe to repeat). The admin seed runs only while
+    # SEED_ADMIN_EMAIL is set, and never changes an admin that already exists.
+    startCommand: >-
+      cd node && npx knex migrate:latest --env production &&
+      { [ -z "$SEED_ADMIN_EMAIL" ] || npx knex seed:run --env production; } &&
+      node src/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: WEB_DIST_DIR
+        value: ../web/dist
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      # CLIENT_ORIGIN is left out: the API uses Render's RENDER_EXTERNAL_URL.
+      # Set it only when a custom domain is added.
+      - key: DB_HOST
+        fromDatabase: { name: psp-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: psp-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: psp-db, property: database }
+      - key: DB_USER
+        fromDatabase: { name: psp-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: psp-db, property: password }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: psp-sessions, property: connectionString }
+      # First admin. Render asks for these when the Blueprint is created. The admin
+      # must change the password at first login; SEED_ADMIN_PASSWORD can then be deleted.
+      - key: SEED_ADMIN_NAME
+        sync: false
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
