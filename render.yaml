@@ -27,11 +27,12 @@ services:
     region: frankfurt
     # NODE_ENV=production is set during the build too, so the web build asks for its dev tools.
     buildCommand: cd web && npm ci --include=dev && npm run build && cd ../node && npm ci --omit=dev
-    # Migrations on every start (safe to repeat). The admin seed runs only while
-    # SEED_ADMIN_EMAIL is set, and never changes an admin that already exists.
+    # Migrations on every start (safe to repeat). The admin seed runs only while both
+    # SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are set, and never changes an admin
+    # that already exists, so deleting the password later does not stop a restart.
     startCommand: >-
       cd node && npx knex migrate:latest --env production &&
-      { [ -z "$SEED_ADMIN_EMAIL" ] || npx knex seed:run --env production; } &&
+      { [ -z "$SEED_ADMIN_EMAIL" ] || [ -z "$SEED_ADMIN_PASSWORD" ] || npx knex seed:run --env production; } &&
       node src/server.js
     healthCheckPath: /api/health
     envVars:

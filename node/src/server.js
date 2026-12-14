@@ -24,8 +24,9 @@ app.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
+        // blob: is the product form's preview of photos picked but not yet uploaded.
         // The shop's sample photos come from Wikimedia Commons until PSP's own replace them.
-        'img-src': ["'self'", 'data:', 'https://thumb.wikimedia.org', 'https://upload.wikimedia.org'],
+        'img-src': ["'self'", 'data:', 'blob:', 'https://thumb.wikimedia.org', 'https://upload.wikimedia.org'],
       },
     },
   }),
