@@ -19,10 +19,10 @@ function parseTrustProxy(value) {
   throw new Error('TRUST_PROXY must be a number of proxy hops (e.g. 1) or unset');
 }
 app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY || process.env.TRUST_PROXY_HOPS));
-const PORT = Number(process.env.PORT) || 5000;
+const PORT = Number(process.env.PORT) || 5100;
 // On Render the site's own address is RENDER_EXTERNAL_URL, used when CLIENT_ORIGIN is not set.
 const CLIENT_ORIGIN =
-  process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173';
+  process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5175';
 
 // ---------- Global middleware ----------
 // First, so every response (including errors) carries X-Request-Id and gets logged.

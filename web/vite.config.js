@@ -4,6 +4,10 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  server: {
+    port: 5175,
+    strictPort: true,
+  },
   test: {
     environment: 'jsdom',
   },

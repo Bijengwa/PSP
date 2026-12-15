@@ -4,30 +4,30 @@
    --border-strong outlines form inputs and meets 3:1 on --surface. */
 :root {
   color-scheme: light;
-  --ink: #0f2326;
-  --ink-muted: #4a5f63;
-  --ink-subtle: #56696d;
-  --border: #cfdcdd;
-  --border-strong: #7d9093;
+  --ink: #2b1d14;
+  --ink-muted: #6b584b;
+  --ink-subtle: #6f5c4f;
+  --border: #e2d3c3;
+  --border-strong: #8a7565;
   --surface: #ffffff;
-  --surface-muted: #e8eff0;
-  --page: #f5f8f8;
-  --primary: #0a6b6b;
-  --primary-hover: #085959;
-  --primary-soft: #d6eeec;
+  --surface-muted: #f1e8de;
+  --page: #fbf7f2;
+  --primary: #6f4226;
+  --primary-hover: #5a341d;
+  --primary-soft: #eadfd2;
   --on-primary: #ffffff;
-  --navy: #0d2b3e;
-  --danger: #b42318;
-  --danger-hover: #912018;
-  --danger-soft: #fde4e1;
+  --navy: #3a2517;
+  --danger: #b83226;
+  --danger-hover: #962a20;
+  --danger-soft: #fbe3df;
   --on-danger: #ffffff;
   --warning: #8a5300;
   --warning-soft: #fdecc8;
   --hover-overlay: rgb(255 255 255 / 55%);
-  --shadow-sm: 0 1px 2px rgb(15 35 38 / 8%);
-  --shadow-popover: 0 8px 24px rgb(15 35 38 / 12%);
-  --shadow-drawer: 0 8px 24px rgb(15 35 38 / 18%);
-  --backdrop: rgb(15 35 38 / 40%);
+  --shadow-sm: 0 1px 2px rgb(43 29 20 / 8%);
+  --shadow-popover: 0 8px 24px rgb(43 29 20 / 14%);
+  --shadow-drawer: 0 8px 24px rgb(43 29 20 / 20%);
+  --backdrop: rgb(43 29 20 / 45%);
 
   --sans: 'IBM Plex Sans', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -41,22 +41,22 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --ink: #e4edee;
-  --ink-muted: #a9babd;
-  --ink-subtle: #8fa3a6;
-  --border: #2e4448;
-  --border-strong: #6a8084;
-  --surface: #152427;
-  --surface-muted: #0f1c1f;
-  --page: #0b1517;
-  --primary: #4fc1b6;
-  --primary-hover: #6fd0c6;
-  --primary-soft: #173f3d;
-  --on-primary: #062221;
-  --navy: #0d2b3e;
-  --danger: #ff8a80;
-  --danger-hover: #ffa59d;
-  --danger-soft: #3d1916;
+  --ink: #f5ebe0;
+  --ink-muted: #b8a394;
+  --ink-subtle: #a08c7d;
+  --border: #3b2d23;
+  --border-strong: #7f6b5c;
+  --surface: #261c15;
+  --surface-muted: #211812;
+  --page: #1a130e;
+  --primary: #d79a66;
+  --primary-hover: #e3ae80;
+  --primary-soft: #3a2618;
+  --on-primary: #1a130e;
+  --navy: #2b1d14;
+  --danger: #ff8a7c;
+  --danger-hover: #ffa99e;
+  --danger-soft: #3d1b16;
   --on-danger: #2a0b08;
   --warning: #f5c26b;
   --warning-soft: #3d2e10;
@@ -187,7 +187,7 @@ a {
 .office-aside {
   position: sticky;
   top: 0;
-  width: 256px;
+  width: 232px;
   height: 100svh;
   flex-shrink: 0;
   display: flex;
@@ -204,7 +204,7 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 20px 14px 12px;
+  padding: 12px 10px 8px;
 }
 
 .office-aside-scroll {

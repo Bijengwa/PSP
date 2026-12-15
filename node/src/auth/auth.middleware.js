@@ -4,7 +4,7 @@ const { permissionKeysForRole } = require('./permissions');
 
 // On Render the site's own address is RENDER_EXTERNAL_URL, used when CLIENT_ORIGIN is not set.
 const CLIENT_ORIGIN =
-  process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173';
+  process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5175';
 const COOKIE_NAME = 'psp_sid';
 const COOKIE_OPTIONS = {
   httpOnly: true,

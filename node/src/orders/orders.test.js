@@ -465,7 +465,7 @@ describe('orders queue (GET /api/office/orders)', () => {
 });
 
 describe('order detail and actions (M7.3)', () => {
-  const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+  const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5175';
   let staffCookie;
   let productId;
 
@@ -734,7 +734,7 @@ describe('order detail and actions (M7.3)', () => {
 });
 
 describe('linking shop orders to customers (M7.5)', () => {
-  const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+  const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5175';
   let staffCookie;
 
   beforeAll(async () => {
@@ -935,7 +935,7 @@ describe('extend_orders migration', () => {
 });
 
 describe('staff-created orders (M7.4)', () => {
-  const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+  const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5175';
   let staffCookie;
   let counter = 0;
 
