@@ -9,22 +9,35 @@ const { logger, createHttpLogger } = require('./logger');
 
 const app = express();
 
-// Behind a reverse proxy, req.ip (rate limits, login logs) is the proxy's address unless
-// Express is told how many proxy hops to trust. Set TRUST_PROXY to the hop count (e.g. 1).
+// Behind a reverse proxy (Render), req.ip (rate limits, login logs) is the proxy's address
+// unless Express is told how many proxy hops to trust. Set TRUST_PROXY to the hop count
+// (e.g. 1). TRUST_PROXY_HOPS is the older name render.yaml uses and is still read.
 // Unset means no proxy: X-Forwarded-For is ignored, so a client cannot spoof its IP.
 function parseTrustProxy(value) {
   if (value === undefined || value === '' || value === 'false') return false;
   if (/^\d+$/.test(value)) return Number(value);
   throw new Error('TRUST_PROXY must be a number of proxy hops (e.g. 1) or unset');
 }
-app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY || process.env.TRUST_PROXY_HOPS));
 const PORT = Number(process.env.PORT) || 5000;
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+// On Render the site's own address is RENDER_EXTERNAL_URL, used when CLIENT_ORIGIN is not set.
+const CLIENT_ORIGIN =
+  process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173';
 
 // ---------- Global middleware ----------
 // First, so every response (including errors) carries X-Request-Id and gets logged.
 app.use(createHttpLogger(logger));
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        // blob: is the product form's preview of photos picked but not yet uploaded.
+        // The shop's sample photos come from Wikimedia Commons until PSP's own replace them.
+        'img-src': ["'self'", 'data:', 'blob:', 'https://thumb.wikimedia.org', 'https://upload.wikimedia.org'],
+      },
+    },
+  }),
+);
 app.use(cors({ origin: CLIENT_ORIGIN, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 
@@ -86,6 +99,30 @@ app.use('/api', (req, res) => {
     error: { message: 'Route not found' },
   });
 });
+
+// ---------- Web app (production hosting) ----------
+// When WEB_DIST_DIR points at the built web app (web/dist), the API serves it too,
+// so the shop, the office and /api share one origin and the SameSite=Lax session
+// cookie works. Locally the Vite dev server serves the web app instead.
+if (process.env.WEB_DIST_DIR) {
+  const path = require('path');
+  const webDist = path.resolve(process.env.WEB_DIST_DIR);
+  const indexHtml = path.join(webDist, 'index.html');
+
+  // Built files have content hashes in their names, so they can be cached for good.
+  app.use(
+    '/assets',
+    express.static(path.join(webDist, 'assets'), { index: false, immutable: true, maxAge: '1y', fallthrough: false }),
+  );
+  app.use(express.static(webDist, { index: false, dotfiles: 'deny' }));
+
+  // Every other GET is a client-side route: react-router decides what to show.
+  app.get('/{*splat}', (req, res, next) => {
+    if (req.path.startsWith('/uploads/')) return next();
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(indexHtml);
+  });
+}
 
 // ---------- Central error handler ----------
 // Express 5 forwards errors thrown in async handlers here automatically.
