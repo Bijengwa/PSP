@@ -3361,3 +3361,7 @@ a {
     flex: 1 1 0;
   }
 }
+
+.office-import-publish-error {
+  margin: -6px 0 16px;
+}

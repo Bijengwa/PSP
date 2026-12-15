@@ -1,35 +1,9 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { imageSrc, useShopCategories } from './api'
+import { errorText, getProducts, imageSrc, useShopCategories, type ShopProduct } from './api'
+import ProductCard, { ProductCardSkeleton } from './ProductCard'
 import { IconArrow, IconCheck, IconDocument, IconImage, IconShield, IconTruck, IconWrench } from './Icons'
 import PageMeta from './PageMeta'
-
-// Sample photos from Wikimedia Commons, as in the design preview, until PSP's
-// own photos replace them. Credits are shown at the end of the page.
-const COMMONS = 'https://thumb.wikimedia.org/wikipedia/commons/thumb'
-const PHOTO = {
-  ct: `${COMMONS}/d/d5/Modern%C3%AD_v%C3%BDpo%C4%8Detn%C3%AD_tomografie_s_p%C5%99%C3%ADmo_digit%C3%A1ln%C3%AD_detekc%C3%AD_rentgenov%C3%A9ho_z%C3%A1%C5%99en%C3%AD.jpg/960px-Modern%C3%AD_v%C3%BDpo%C4%8Detn%C3%AD_tomografie_s_p%C5%99%C3%ADmo_digit%C3%A1ln%C3%AD_detekc%C3%AD_rentgenov%C3%A9ho_z%C3%A1%C5%99en%C3%AD.jpg`,
-  monitor: `${COMMONS}/9/95/Dash_5000_Medical_monitor.jpg/960px-Dash_5000_Medical_monitor.jpg`,
-  microscope: `${COMMONS}/a/a3/Dark_Cool_Optical_Microscope.png/960px-Dark_Cool_Optical_Microscope.png`,
-  bed: `${COMMONS}/1/10/Caretex25syasin.jpg/960px-Caretex25syasin.jpg`,
-  oxygen: 'https://upload.wikimedia.org/wikipedia/commons/f/f3/Zen-O_portable_oxygen_concentrator.jpeg',
-  infusion: `${COMMONS}/7/7e/Baxter_Colleague_CX_infusion_pump.JPG/960px-Baxter_Colleague_CX_infusion_pump.JPG`,
-  autoclave: `${COMMONS}/3/37/2540EAP-B-L.jpg/960px-2540EAP-B-L.jpg`,
-  dental: `${COMMONS}/2/28/001964_-_Colombia.jpg/960px-001964_-_Colombia.jpg`,
-}
-
-// Category tiles come from the API (only categories with live products); the
-// photo is chosen by slug. Slugs match product_categories.
-const CATEGORY_PHOTOS: Record<string, string> = {
-  imaging: PHOTO.ct,
-  'patient-monitoring': PHOTO.monitor,
-  laboratory: PHOTO.microscope,
-  'hospital-furniture': PHOTO.bed,
-  respiratory: PHOTO.oxygen,
-  infusion: PHOTO.infusion,
-  sterilization: PHOTO.autoclave,
-  dental: PHOTO.dental,
-}
 
 const SERVICES: { icon: ReactNode; title: string; text: string }[] = [
   { icon: <IconCheck size={22} />, title: 'Live stock', text: 'Availability updates as we sell and restock' },
@@ -38,16 +12,78 @@ const SERVICES: { icon: ReactNode; title: string; text: string }[] = [
   { icon: <IconShield size={22} />, title: 'Warranty and service', text: 'After-sales support on every device' },
 ]
 
-const CREDITS = [
-  ['CT scanner', 'Tomáš Vendiš', 'CC BY-SA 4.0', 'Modern%C3%AD_v%C3%BDpo%C4%8Detn%C3%AD_tomografie_s_p%C5%99%C3%ADmo_digit%C3%A1ln%C3%AD_detekc%C3%AD_rentgenov%C3%A9ho_z%C3%A1%C5%99en%C3%AD.jpg'],
-  ['Patient monitor', 'Stefan Bellini', 'CC BY-SA 3.0', 'Dash_5000_Medical_monitor.jpg'],
-  ['Microscope', 'Rouibi Dhia Eddine Nadjm', 'CC BY-SA 4.0', 'Dark_Cool_Optical_Microscope.png'],
-  ['Hospital bed', 'Wawakaka21', 'CC BY-SA 4.0', 'Caretex25syasin.jpg'],
-  ['Oxygen concentrator', 'Donaldoleforo', 'CC BY-SA 4.0', 'Zen-O_portable_oxygen_concentrator.jpeg'],
-  ['Infusion pump', 'BrokenSphere', 'CC BY-SA 3.0', 'Baxter_Colleague_CX_infusion_pump.JPG'],
-  ['Autoclave', 'Evaporation Expert', 'CC BY-SA 4.0', '2540EAP-B-L.jpg'],
-  ['Dental chair', 'M.Peinado', 'CC BY 2.0', '001964_-_Colombia.jpg'],
-]
+const LATEST_COUNT = 8
+
+// The newest live products, straight from the office catalogue.
+function useLatestProducts() {
+  const [attempt, setAttempt] = useState(0)
+  const [answer, setAnswer] = useState<{ attempt: number; products: ShopProduct[]; error: string | null } | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getProducts({ q: '', category: '', sort: 'newest', page: 1 }, controller.signal).then(
+      (result) =>
+        setAnswer(
+          result.ok
+            ? { attempt, products: result.data.products.slice(0, LATEST_COUNT), error: null }
+            : { attempt, products: [], error: errorText(result) },
+        ),
+      () => {}, // aborted
+    )
+    return () => controller.abort()
+  }, [attempt])
+
+  const current = answer?.attempt === attempt ? answer : null
+  return {
+    loading: current === null,
+    products: current?.products ?? [],
+    error: current?.error ?? null,
+    retry: () => setAttempt((n) => n + 1),
+  }
+}
+
+function LatestProducts({ latest }: { latest: ReturnType<typeof useLatestProducts> }) {
+  if (latest.loading) {
+    return (
+      <ul className="shop-grid" aria-busy="true" aria-label="Loading products">
+        {Array.from({ length: 4 }, (_, index) => (
+          <li key={index}>
+            <ProductCardSkeleton />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  if (latest.error) {
+    return (
+      <div className="shop-state shop-state-inline" role="alert">
+        <p>{latest.error}</p>
+        <button type="button" className="shop-button shop-button-secondary" onClick={latest.retry}>
+          Try again
+        </button>
+      </div>
+    )
+  }
+  if (latest.products.length === 0) {
+    return (
+      <div className="shop-state shop-state-inline">
+        <p>Our online catalogue is being updated. Contact us for prices and availability.</p>
+        <Link to="/#contact" className="shop-button shop-button-secondary">
+          Contact us
+        </Link>
+      </div>
+    )
+  }
+  return (
+    <ul className="shop-grid">
+      {latest.products.map((product) => (
+        <li key={product.id}>
+          <ProductCard product={product} />
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 function HomeCategories() {
   const { loading, categories, error, retry } = useShopCategories()
@@ -94,7 +130,7 @@ function HomeCategories() {
   return (
     <ul className="shop-categories">
       {categories.map((category) => {
-        const photo = category.imageUrl ? imageSrc(category.imageUrl) : CATEGORY_PHOTOS[category.slug]
+        const photo = category.imageUrl ? imageSrc(category.imageUrl) : null
         return (
           <li key={category.slug}>
             <Link to={`/products?category=${category.slug}`} className="shop-category">
@@ -122,6 +158,9 @@ function HomeCategories() {
 }
 
 export default function ShopHome() {
+  const latest = useLatestProducts()
+  const heroProduct = latest.products.find((product) => product.imageUrl)
+
   return (
     <>
       <PageMeta
@@ -149,16 +188,25 @@ export default function ShopHome() {
             </div>
           </div>
 
-          <div className="shop-hero-visual">
-            <img
-              src={PHOTO.ct}
-              alt="CT scanner in a hospital imaging room"
-              width="960"
-              height="640"
-              loading="eager"
-              fetchPriority="high"
-              decoding="async"
-            />
+          <div className={`shop-hero-visual${heroProduct ? '' : ' is-empty'}`}>
+            {heroProduct?.imageUrl ? (
+              <Link to={`/products/${heroProduct.slug}`} className="shop-hero-product" aria-label={heroProduct.name}>
+                <img
+                  src={imageSrc(heroProduct.imageUrl)}
+                  alt=""
+                  width="960"
+                  height="640"
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                />
+                <span className="shop-hero-product-name">{heroProduct.name}</span>
+              </Link>
+            ) : (
+              <span className="shop-hero-placeholder" aria-hidden="true">
+                <IconImage size={48} />
+              </span>
+            )}
           </div>
         </div>
       </section>
@@ -180,18 +228,18 @@ export default function ShopHome() {
         <HomeCategories />
       </section>
 
-      <p className="shop-container shop-credits">
-        Sample photos from Wikimedia Commons:{' '}
-        {CREDITS.map(([label, author, licence, file], index) => (
-          <span key={file}>
-            {index > 0 && ' · '}
-            <a href={`https://commons.wikimedia.org/wiki/File:${file}`} target="_blank" rel="noreferrer">
-              {label}
-            </a>{' '}
-            by {author} ({licence})
-          </span>
-        ))}
-      </p>
+      <section id="latest" className="shop-container shop-section" aria-labelledby="latest-title">
+        <div className="shop-section-head">
+          <h2 id="latest-title">New in stock</h2>
+          {latest.products.length > 0 && (
+            <Link to="/products" className="shop-section-link">
+              View all products
+              <IconArrow />
+            </Link>
+          )}
+        </div>
+        <LatestProducts latest={latest} />
+      </section>
     </>
   )
 }

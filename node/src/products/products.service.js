@@ -399,6 +399,32 @@ async function removeImage(productId, imageId) {
   });
 }
 
+// Puts many drafts live at once. Archived products and products with neither a
+// price nor "Request quotation" are skipped. Returns
+// { published: [{ id, sku, name }], skipped: [{ id, sku, name, reason }] }.
+async function publishProducts(ids) {
+  const rows = await db('products')
+    .whereIn('id', ids)
+    .select('id', 'sku', 'name', 'price_tzs', 'request_quotation', 'is_published', 'is_archived');
+  const published = [];
+  const skipped = [];
+  const toPublish = [];
+  for (const row of rows) {
+    const item = { id: row.id, sku: row.sku, name: row.name };
+    if (row.is_archived) skipped.push({ ...item, reason: 'Archived. Restore it first.' });
+    else if (!row.request_quotation && row.price_tzs === null) skipped.push({ ...item, reason: 'Needs a price.' });
+    else if (row.is_published) continue;
+    else {
+      toPublish.push(row.id);
+      published.push(item);
+    }
+  }
+  if (toPublish.length) {
+    await db('products').whereIn('id', toPublish).update({ is_published: true, updated_at: db.fn.now() });
+  }
+  return { published, skipped };
+}
+
 // `orderedIds` must be exactly the product's image ids. Returns false otherwise.
 async function reorderImages(productId, orderedIds) {
   return db.transaction(async (trx) => {
@@ -427,6 +453,7 @@ module.exports = {
   findProduct,
   createProduct,
   importProducts,
+  publishProducts,
   updateProduct,
   addImages,
   countImages,

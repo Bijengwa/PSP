@@ -3471,3 +3471,64 @@ a.shop-cart-line-name:hover {
     break-inside: avoid;
   }
 }
+
+/* ---------- Home: real products instead of sample photos ---------- */
+.shop-hero-visual.is-empty {
+  display: grid;
+  place-items: center;
+  background: var(--surface-muted);
+}
+
+.shop-hero-placeholder {
+  color: var(--ink-muted);
+  opacity: 0.6;
+}
+
+.shop-hero-product {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: #fff;
+}
+
+.shop-hero-product img {
+  object-fit: contain;
+  padding: 24px;
+}
+
+.shop-hero-product-name {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shop-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.shop-section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.shop-section-link:hover {
+  text-decoration: underline;
+}

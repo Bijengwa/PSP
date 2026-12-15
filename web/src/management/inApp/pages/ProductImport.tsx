@@ -23,6 +23,15 @@ type ImportedProduct = {
   quantityInStock?: number
 }
 type ImportResult = { imported: number; products: ImportedProduct[] }
+type PublishResult = {
+  published: { id: string }[]
+  skipped: { id: string; name: string; reason: string }[]
+}
+type PublishState =
+  | { status: 'idle' }
+  | { status: 'busy' }
+  | { status: 'done'; published: Set<string>; skipped: Map<string, string> }
+  | { status: 'error'; message: string }
 
 type State =
   | { status: 'idle' }
@@ -117,6 +126,8 @@ const AlertIcon = () => (
 
 export default function ProductImport() {
   const canCreate = usePermission('products.create')
+  const canPublish = usePermission('products.edit')
+  const [publish, setPublish] = useState<PublishState>({ status: 'idle' })
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [pickError, setPickError] = useState<string | null>(null)
@@ -148,6 +159,24 @@ export default function ProductImport() {
   function startOver() {
     clearFile()
     setState({ status: 'idle' })
+    setPublish({ status: 'idle' })
+  }
+
+  async function publishAll(products: ImportedProduct[]) {
+    setPublish({ status: 'busy' })
+    const result = await apiRequest<PublishResult>('/api/office/products/publish', {
+      method: 'POST',
+      body: { ids: products.map((product) => product.id) },
+    })
+    if (result.ok) {
+      setPublish({
+        status: 'done',
+        published: new Set(result.data.published.map((product) => product.id)),
+        skipped: new Map(result.data.skipped.map((product) => [product.id, product.reason])),
+      })
+    } else {
+      setPublish({ status: 'error', message: result.message })
+    }
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
@@ -169,6 +198,7 @@ export default function ProductImport() {
       return
     }
     setState({ status: 'uploading' })
+    setPublish({ status: 'idle' })
     const body = new FormData()
     body.append('file', file)
     const result = await apiRequest<ImportResult>(`/api/office/products/import`, { method: 'POST', body })
@@ -310,17 +340,38 @@ export default function ProductImport() {
               <h2 id="import-done">
                 {state.result.imported === 1 ? '1 product imported' : `${state.result.imported} products imported`}
               </h2>
-              <p>They are saved as drafts. Add photos to each one, then publish it.</p>
+              <p>
+                {publish.status === 'done'
+                  ? `${publish.published.size} now live on the shop.${publish.skipped.size ? ` ${publish.skipped.size} could not be published.` : ''}`
+                  : 'They are drafts, so customers cannot see them yet. Publish them to show them on the shop.'}
+              </p>
             </div>
             <div className="office-import-banner-actions">
               <button type="button" className="button button-secondary" onClick={startOver}>
                 Import another file
               </button>
-              <Link className="button button-primary" to={PRODUCTS_PATH}>
-                Go to products
-              </Link>
+              {canPublish && publish.status !== 'done' ? (
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={publish.status === 'busy'}
+                  onClick={() => void publishAll(state.result.products)}
+                >
+                  {publish.status === 'busy' ? <span className="spinner" aria-hidden="true" /> : null}
+                  {publish.status === 'busy' ? 'Publishing…' : 'Publish all to shop'}
+                </button>
+              ) : (
+                <Link className="button button-primary" to={PRODUCTS_PATH}>
+                  Go to products
+                </Link>
+              )}
             </div>
           </div>
+          {publish.status === 'error' && (
+            <div className="office-error office-import-publish-error" role="alert">
+              {publish.message}
+            </div>
+          )}
 
           <div className="office-staff-table-wrap">
             <table className="office-staff-table office-import-table">
@@ -356,7 +407,16 @@ export default function ProductImport() {
                     <td className="is-num">{priceText(product)}</td>
                     <td className="is-num">{product.quantityInStock ?? '-'}</td>
                     <td>
-                      <span className="office-status office-status-draft">Draft</span>
+                      {publish.status === 'done' && publish.published.has(product.id) ? (
+                        <span className="office-status office-status-published">Live</span>
+                      ) : (
+                        <span
+                          className="office-status office-status-draft"
+                          title={publish.status === 'done' ? publish.skipped.get(product.id) : undefined}
+                        >
+                          Draft
+                        </span>
+                      )}
                     </td>
                     <td className="is-action">
                       <Link className="button button-secondary office-import-row-action" to={`${PRODUCTS_PATH}/${product.id}`}>

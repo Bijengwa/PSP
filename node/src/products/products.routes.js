@@ -11,6 +11,7 @@ const {
   findProduct,
   createProduct,
   importProducts,
+  publishProducts,
   updateProduct,
   addImages,
   countImages,
@@ -307,6 +308,21 @@ router.post('/import', requirePermission('products.create'), readSpreadsheet, as
     audit('product.created', { targetId: product.id, ip: req.ip, sku: product.sku, source: 'import' }, { actorId: req.staff.id });
   }
   res.status(201).json({ success: true, data: { imported: result.products.length, products: result.products } });
+});
+
+// Bulk publish, used after an import: { ids: [uuid, ...] } (up to 500).
+router.post('/publish', requirePermission('products.edit'), async (req, res) => {
+  const ids = req.body && req.body.ids;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || !ids.every((id) => typeof id === 'string' && UUID_PATTERN.test(id))) {
+    throw httpError(400, 'Send the ids of up to 500 products to publish.');
+  }
+  const result = await publishProducts([...new Set(ids)]);
+  const actor = { actorId: req.staff.id };
+  for (const product of result.published) {
+    audit('product.published', { targetId: product.id, ip: req.ip, sku: product.sku }, actor);
+  }
+  req.log.info({ event: 'products.published', count: result.published.length, by: req.staff.id }, 'Products published');
+  res.json({ success: true, data: result });
 });
 
 function idParam(req) {
