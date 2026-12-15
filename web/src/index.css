@@ -3067,3 +3067,297 @@ a {
     text-align: left;
   }
 }
+
+/* ---------- Product import ---------- */
+.office-import {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.office-import .office-card {
+  margin: 0;
+}
+
+.office-import-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.office-import-steps li {
+  display: flex;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.office-import-steps h2 {
+  margin: 2px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.office-import-steps p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.office-import-step-no {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.office-import-step-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.office-import-step-link:hover {
+  text-decoration: underline;
+}
+
+.office-import-upload h2 {
+  margin-bottom: 14px;
+}
+
+.office-import-drop {
+  min-height: 200px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.office-import-drop:hover {
+  border-color: var(--primary);
+}
+
+.office-import-drop .office-dropzone-title {
+  margin: 4px 0 0;
+  font-size: 16px;
+}
+
+.office-import-drop .office-settings-hint {
+  margin: 0 0 8px;
+}
+
+.office-import-drop-icon,
+.office-import-file-icon,
+.office-import-banner-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.office-import-drop-icon {
+  width: 52px;
+  height: 52px;
+}
+
+.office-import-file {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+
+.office-import-file-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.office-import-file-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.office-import-file-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.office-import-file-meta {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.office-import-file-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.office-import-file-remove:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.office-import-submit {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.office-import-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.office-import-banner > div:not(.office-import-banner-actions) {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.office-import-banner h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+}
+
+.office-import-banner p {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.office-import-banner-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+}
+
+.office-import-banner.is-error .office-import-banner-icon {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.office-import-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.office-import-table th {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--surface-muted);
+  white-space: nowrap;
+}
+
+.office-import-table td {
+  vertical-align: middle;
+}
+
+.office-import-table tbody tr:hover td {
+  background: var(--surface-muted);
+}
+
+.office-import-table td:first-child,
+.office-import-table th:first-child {
+  width: 48px;
+  min-width: 48px;
+}
+
+.office-import-table td:nth-child(2) {
+  min-width: 220px;
+}
+
+.office-import-table .office-staff-name {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.office-import-table .office-staff-name:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.office-import-sku {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.office-import-index {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.office-import-table .is-num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.office-import-table .is-action {
+  text-align: right;
+}
+
+.office-import-row-action {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.office-import-errors {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.office-import-errors li + li {
+  margin-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .office-import-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .office-import-submit .button,
+  .office-import-banner-actions,
+  .office-import-banner-actions .button {
+    width: 100%;
+  }
+
+  .office-import-banner-actions .button {
+    flex: 1 1 0;
+  }
+}

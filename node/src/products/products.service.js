@@ -264,7 +264,8 @@ async function createProduct({ values, createdBy }) {
 
 // Saves many products in one transaction: all of them or none. `valuesList` has
 // already been validated. SKUs that are blank are generated; slugs come from the
-// names and never repeat within the batch. Returns { products: [{ id, sku, name }] }
+// names and never repeat within the batch. Returns
+// { products: [{ id, sku, name, categoryName, priceTzs, requestQuotation, quantityInStock }] }
 // or { error: 'sku_taken', skus } when a SKU is already in use.
 async function importProducts(valuesList, createdBy) {
   const given = valuesList.map((values) => values.sku).filter(Boolean);
@@ -273,7 +274,7 @@ async function importProducts(valuesList, createdBy) {
     if (taken.length) return { error: 'sku_taken', skus: taken };
   }
   try {
-    return await db.transaction(async (trx) => {
+    const products = await db.transaction(async (trx) => {
       const usedSlugs = new Set();
       const usedSkus = new Set(given);
       const created = [];
@@ -291,10 +292,28 @@ async function importProducts(valuesList, createdBy) {
         const [row] = await trx('products')
           .insert({ ...columnsFrom({ description: '', ...values }), sku, slug, created_by: createdBy })
           .returning('id');
-        created.push({ id: row.id, sku, name: values.name });
+        created.push({
+          id: row.id,
+          sku,
+          name: values.name,
+          categoryId: values.categoryId,
+          priceTzs: values.priceTzs ?? null,
+          requestQuotation: Boolean(values.requestQuotation),
+          quantityInStock: values.quantityInStock ?? 0,
+        });
       }
-      return { products: created };
+      return created;
     });
+    const ids = [...new Set(products.map((product) => product.categoryId))];
+    const names = new Map(
+      (await db('product_categories').whereIn('id', ids).select('id', 'name')).map((row) => [row.id, row.name]),
+    );
+    return {
+      products: products.map(({ categoryId, ...product }) => ({
+        ...product,
+        categoryName: names.get(categoryId) ?? '',
+      })),
+    };
   } catch (err) {
     if (err.code === UNIQUE_VIOLATION && String(err.constraint).includes('sku')) return { error: 'sku_taken', skus: [] };
     throw err;
