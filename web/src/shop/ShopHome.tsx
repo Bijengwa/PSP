@@ -159,7 +159,6 @@ function HomeCategories() {
 
 export default function ShopHome() {
   const latest = useLatestProducts()
-  const heroProduct = latest.products.find((product) => product.imageUrl)
 
   return (
     <>
@@ -188,26 +187,6 @@ export default function ShopHome() {
             </div>
           </div>
 
-          <div className={`shop-hero-visual${heroProduct ? '' : ' is-empty'}`}>
-            {heroProduct?.imageUrl ? (
-              <Link to={`/products/${heroProduct.slug}`} className="shop-hero-product" aria-label={heroProduct.name}>
-                <img
-                  src={imageSrc(heroProduct.imageUrl)}
-                  alt=""
-                  width="960"
-                  height="640"
-                  loading="eager"
-                  fetchPriority="high"
-                  decoding="async"
-                />
-                <span className="shop-hero-product-name">{heroProduct.name}</span>
-              </Link>
-            ) : (
-              <span className="shop-hero-placeholder" aria-hidden="true">
-                <IconImage size={48} />
-              </span>
-            )}
-          </div>
         </div>
       </section>
 
