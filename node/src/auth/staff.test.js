@@ -939,6 +939,38 @@ describe('permissions (H4)', () => {
     expect(await keysOf('staff')).toEqual(all.filter((key) => key !== 'staff.register'));
   });
 
+  test('a new database: IT gets every permission from the fix migration and from the seed', async () => {
+    // On a new database the IT role is created by the seed after the permissions
+    // migration ran, so IT started with no grants (found on the live site 2026-12-15).
+    const all = (await db('permissions').orderBy('key').select('key')).map((row) => row.key);
+    const itRole = await db('roles').where({ name: 'IT' }).first('id');
+    const FIX = '20261215090000_grant_it_all_permissions.js';
+
+    await db('role_permissions').where({ role_id: itRole.id }).del();
+    await db.migrate.down({ name: FIX });
+    await db.migrate.latest();
+    expect(await keysOf('IT')).toEqual(all);
+
+    await db('role_permissions').where({ role_id: itRole.id }).del();
+    const saved = { ...process.env };
+    Object.assign(process.env, {
+      SEED_ADMIN_NAME: 'Seed Person',
+      SEED_ADMIN_EMAIL: 'seed-fix@psp.test',
+      SEED_ADMIN_PASSWORD: 'Seed-Password-42!',
+    });
+    try {
+      await db.seed.run();
+    } finally {
+      for (const key of ['SEED_ADMIN_NAME', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD']) {
+        if (key in saved) process.env[key] = saved[key];
+        else delete process.env[key];
+      }
+      await db('staff_profiles').where({ email: 'seed-fix@psp.test' }).del();
+    }
+    expect(await keysOf('IT')).toEqual(all);
+    expect(await keysOf('staff')).toEqual(all.filter((key) => key !== 'staff.register'));
+  });
+
   test('/api/auth/me returns the permission keys of the role, read from Postgres each time', async () => {
     const asha = await me(adminCookie);
     expect(asha.body.data.staff.permissions).toEqual(await keysOf('IT'));
