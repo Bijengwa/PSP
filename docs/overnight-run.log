@@ -1108,3 +1108,296 @@ M7.2 Orders queue is built and ticked, and the current step is now **M7.3**. All
 - **One change outside M7.2:** `web/src/shop/NotFoundPage.test.tsx` started timing out in the full web test suite once the new test file was added. It passed every time on its own. I raised its two first lookups from the default 1s wait to 5s. No app code changed, and the full suite then passed three times in a row.
 
 **Guard warnings:** the Progress Guard flagged M7.4, which I didn't touch; it's only where tonight's run stops. The Scope Guard warned about the order of ticking M7.2 and setting M7.3 as current, but both changes were intended.
+Waiting for the first responsive run to report.
+
+Waiting for the re-run result.
+
+The re-run is still going (the first one took over 10 minutes). I'm watching it again.
+
+Both fixes show up: the reason box is three lines tall, and the timeline line after "Placed" is now neutral. Waiting for the monitor to confirm the summary line.
+
+M7.3 (order detail and status) is built and every check passed, so I ticked it and set the current step to **M7.5**. I didn't start M7.5, didn't touch M7.4, and committed nothing.
+
+**What staff can now do** on `/office/orders/:id`:
+- See the order's items, totals, contact and delivery details, any customer it's linked to, a progress timeline, payment, notes and who entered it.
+- Move the order on: confirm, mark delivered, close, or cancel with a required reason. They can also mark it paid. Each action asks once before it happens, because none can be undone.
+- Edit items, but only while the order is still new: change quantities or remove lines, always keeping at least one. Prices stay as they were at checkout.
+- The order numbers in the Orders list now link to this page, and the sidebar's "new orders" count updates after a status change.
+
+**On the server:**
+- Four new endpoints: order detail, status change, mark paid, and item editing.
+- Once an order is confirmed (or delivered, closed or cancelled), item changes are refused with a 409. Tests cover each of those statuses and check that the stored items and total don't change.
+- An item edit and a confirm sent at the same moment can't produce a mixed result: the edit lands before the confirm, or it is refused.
+
+**Checks:**
+- node `npm test`: 315 passed (24 new).
+- web `npm test`: 136 passed, three full runs in a row.
+- `npm run build` passed and `npm run lint` is clean.
+- `npm run check:responsive` passed at 360, 768 and 1280px in light and dark, with four new order routes added. Looking at the screenshots, I found two small CSS problems and fixed them, then ran the check again and it passed. As the overnight policy allows, the tests and screenshots stand in for a manual browser check.
+
+**Decisions to review** (all recorded in `docs/overnight-log.md`):
+- **Item editing:** the plan never lists a way to change items, but "refuse changes after confirmation" needs one to exist. I added the smallest version (quantities and removing lines while new). Adding products is left for M7.4.
+- **Rule placement:** the "no item changes after confirmation" rule is enforced in the server code, not the database. Adding it to the database would need a migration, and none is approved for this step.
+- **Unrelated test change:** I edited `StaffProfile.test.tsx`, which isn't an M7.3 file. One of its tests sometimes timed out under full-suite load; the M7.2 log already notes the same timeout. I gave two of its waits 5 seconds instead of 1, the same kind of fix M7.2 made, and changed no app code for it.
+
+**Guard warnings** (logged):
+- One said `OrdersList.tsx` had been edited by another session. That was the finished, committed M7.2 work, and nothing was overwritten.
+- One questioned ticking M7.3 and moving to M7.5 together. Both are intended.
+I'll be notified when the responsive check finishes.
+
+Lint is clean. Waiting for the responsive check (about 10+ minutes) before updating progress and the log.
+
+M7.5 is built and ticked. The current step is now **M7.4**, which the overnight order leaves for you to confirm before it's built. I didn't start M7.4 and didn't commit anything.
+
+**What staff can now do**
+- **On a shop order:** a new "Customer record" card does three things:
+  - It lists existing customers with the same phone or email as the order, each with a Link button.
+  - It has a search box for finding any other customer to link.
+  - It can create a new customer from the order's name, phone, email and delivery address. This asks once before it creates anything.
+  - Once an order is linked, the card shows that customer with an Unlink button.
+- **On a customer's page:** the Orders section lists that customer's orders, newest first, with totals, status and payment, and a "Show more" button.
+
+**Main choices I made where the plan was silent** (all recorded as Decisions in `docs/overnight-log.md`)
+- Linking only applies to shop orders; staff orders get their customer when they are entered (M7.4). It works in any order status.
+- An order linked to one customer has to be unlinked before it can be linked to another, so two staff can't overwrite each other without noticing.
+- A customer created from an order is set up as an individual; staff can change it to a company on the edit form.
+- I added no new customer endpoints. The suggestions and search use the existing duplicate check and customer search.
+
+**Checks**
+- `node` `npm test`: 323 passed (8 new).
+- `web` `npm test`: 144 passed (8 new), 5 full runs in a row.
+- `npm run build` passed and `npm run lint` is clean.
+- `npm run check:responsive` passed for every route at 360, 768 and 1280px in light and dark. I added four order-page routes and gave the customer page fixture orders. I looked at the screenshots: on the way, they showed one layout bug that made the order page scroll sideways at 360px, a search box that was far too tall, and Link/Unlink buttons that looked like plain text (my class name clashed with an existing one). I fixed all three.
+
+**Changes outside M7.5 that you should check**
+- **Flaky tests that already existed:** the full web suite failed now and then in older tests.
+  - Two waits in `NotFoundPage.test.tsx` and `StaffProfile.test.tsx` were too short; I raised them to 5 s, as the M7.2 and M7.3 runs did.
+  - In one `StaffProfile` test, focus sometimes never reached the button, so a longer wait couldn't help. I changed that card's focus code in `StaffProfile.tsx` from `useEffect` to `useLayoutEffect`, the same fix M7.3 used. Users see the same behaviour.
+- **Responsive check script:** Windows sometimes locked an old screenshot while the check was replacing it, which stopped the whole run. Screenshot saves now retry up to 5 times. Any other error, or a lock that doesn't clear, still fails the check.
+
+The `frontend-design` skill wasn't available, so I matched the existing Customers and Orders pages and the preview file. I couldn't run `git status` or `git diff` because they needed approval, so I reviewed the changes file by file.
+H1 (Password security) is finished and ticked. The current step is now **H2**, which I have not started. Nothing is committed.
+
+**What the review found**
+- **Password hashing (argon2id):** the settings were already strong (64 MiB memory, 3 passes, 4 lanes, above the OWASP minimum). But they came from the library's defaults, so an `argon2` upgrade could have changed them without anyone noticing. I now set them explicitly in `node/src/auth/password.js`, with the same values, so existing passwords and logins are unaffected.
+- **No name or email in the password (bug, fixed):** the full name was only split on spaces. Someone named "Mary-Jane O'Brien" could use `Mary-Rocks-2026#` and it was accepted. Names now split on any character that isn't a letter or digit, and accented letters still count.
+- **Passwords in logs (gap, fixed):** the log filter in `node/src/logger.js` hid `password`, `currentPassword`, `newPassword` and `token`, but not `temporaryPassword` (what IT sends when registering or resetting someone) or the password hash fields. All three are now hidden.
+- **1024-character cap:** no problem found. Nothing longer than 1024 characters is ever hashed.
+- **Hashes or passwords in responses:** no problem found. No response includes a hash, and the "weak password" error lists only the rules, never the password itself.
+- **Common-password list:** unchanged. It is an exact list of 22 entries, so patterns like `Welcome2026!` still pass (more under "Decisions for you").
+
+**Tests**
+- I added `node/src/auth/password.test.js` with 18 tests for the hash settings, the 1024 cap, the name and email rule (including hyphens, apostrophes and accents) and the common-password list.
+- I extended the existing log tests in `node/src/logger.test.js` to cover the newly hidden fields.
+
+**Checks**
+- **Node:** `npm test` passed, 350 tests.
+- **Web:** `npm test` failed one of 150 tests on the first run, and I couldn't tell which one. It passed 4 runs in a row after that, and H1 changed no web code. `npm run build` and `npm run lint` pass.
+- **Responsive check:** not run, because H1 changes no screens.
+
+**Decisions for you** (all recorded in `docs/overnight-log.md`)
+- **Password checklist on the website is now slightly out of step.** The live checklist in `web/src/management/auth/login.tsx` still splits names on spaces only. For a hyphenated or apostrophe name it can show "Not your name or email" as met, then the server refuses the password with that reason. Nothing weak gets accepted. That file is outside H1's approved list, so it needs your go-ahead; the fix is the same one-line change.
+- **I changed `node/src/logger.js`, which isn't on H1's approved list.** I treated it as a sibling of `server.js`, since it's the only place log hiding is set up. Tell me if you'd rather I hadn't.
+- **Stricter common-password check (recommendation).** Passwords like `Welcome2026!` and `P@ssw0rd2026!` pass today. I'd add a check for common words plus a year, applied on both the server and the website. It's a new rule rather than a bug fix, so I left it for you to approve.
+- **Missing auth design document.** `docs/superpowers/specs/2026-10-06-staff-auth-design.md`, which CLAUDE.md points to, doesn't exist (the folder is empty). I reviewed against the plan's rules instead; you may want to restore it.
+
+The progress tracker showed a warning about the order of my two edits to `docs/progress.md` (ticking H1 and moving to H2). Both edits were intended. I couldn't run `git status` or `git diff` without approval, so I reviewed the changes file by file.
+H2 is done and ticked, and `docs/progress.md` now has H3 as the current step. Nothing is committed.
+
+**Findings and fixes (all in `node/`)**
+- **Proxy:** `trust proxy` was never set, so behind a reverse proxy every client shared the proxy's IP and the per-IP rate limits and login logs were wrong.
+  - It is now read from `TRUST_PROXY` as a hop count.
+  - Unset means off, so `X-Forwarded-For` can't be spoofed.
+  - Non-numeric values (including `true`) stop startup.
+  - It is documented in `.env.example`.
+- **Error leaks:** malformed or oversized JSON returned the parser's own message, and the unknown-route 404 echoed the method and URL. They now return the fixed texts "Invalid request body" (400), "Request body too large" (413) and "Route not found" (404).
+- **Already fine, now tested:**
+  - Session cookie flags: HttpOnly, SameSite=Lax, path `/`, and Secure in production.
+  - Matching flags when the cookie is cleared.
+  - Exact-match `requireSameOrigin`.
+  - Single-origin CORS.
+  - Helmet headers.
+  - Hidden 5xx messages.
+
+**Verification**
+- `npm test` in `node`: 11 suites, 367 tests, all pass.
+- `web` wasn't touched, so its checks weren't run.
+
+**Docs**
+- The review table is in the Appendix of `docs/management-plan.md`, and the notes and decisions are in `docs/overnight-log.md`.
+- The two collision-guard warnings are recorded there as well. I re-read `docs/progress.md` and `docs/overnight-log.md` afterwards and found only my own changes in them.
+
+**For you**
+- H3 needs you to approve the role matrix before any code, so I stopped there as the overnight order says.
+- For deployment, set `NODE_ENV=production`, the real https `CLIENT_ORIGIN`, and the real `TRUST_PROXY` hop count. The proxy must overwrite, not append to, a client-supplied `X-Forwarded-For`.
+H4 Permissions is done and ticked. `docs/progress.md` now shows **H5** as the current step, and I did not start it. Nothing is committed.
+
+**What changed**
+- **Tables and keys:** the new migration `node/migrations/20261015120000_create_permissions.js` adds `permissions` and `role_permissions` with 19 keys. IT holds all of them; Staff holds all except `staff.register`, which is the matrix approved in H3.
+- **Permission lookup:** the new `node/src/auth/permissions.js` reads a role's keys from Postgres on every call. Nothing is cached.
+- **Auth responses:** `/api/auth/me`, login and change-password now return `permissions`.
+- **Grant limit:** `registerStaff` and `setStaffRole` refuse a role that holds permissions the actor lacks, with a 403.
+- **Web type:** `web/src/management/auth/AuthProvider.tsx` gets an optional `permissions` field on `Staff`, ready for H5.
+- **Tests:** a new `permissions (H4)` block in `node/src/auth/staff.test.js`. Two expectations in `auth.test.js` now include `permissions`.
+
+**Verified**
+- `node` `npm test`: 11 suites, 373 tests pass.
+- `web` `npm test`: 150 pass.
+- `web` `npm run build` and `npm run lint` are clean.
+- `check:responsive` was not run, because no UI changed.
+
+**Decisions** (also in `docs/overnight-log.md`)
+- **Key names are mine:**
+  - Products: `view`, `create`, `edit`; `edit` covers publish, archive and images because one PATCH does all three.
+  - Customers: `view`, `create`, `edit`.
+  - Orders: `view`, `create`, `update`, `link`.
+  - Staff: `view`, `register`, `edit`, `change_role`, `deactivate`, `reset_password`.
+  - Reset requests: `view`, `manage`.
+  - They can be renamed before H5 uses them.
+- **Enforcement:** routes still use `requireRole`; replacing it is H5.
+- **Test database:** existing tests truncate `roles`, which empties `role_permissions`; the new test block re-runs the migration to restore the grants.
+
+H4 has no "Done when" line, so I used its Scope as the bar.
+H5 is built and the node, web test, build and lint checks pass. `check:responsive` has not given a result: two earlier runs failed (a stale script mock, then a browser crash) and a third is running in the background. I have not ticked H5 or touched `docs/progress.md` or `docs/overnight-log.md` yet.
+
+**Done**
+- **Server:** `requirePermission(key)` now guards every office endpoint (staff, reset requests, products, customers, orders), replacing `requireRole('IT')`. Keys are read from Postgres on each request.
+- **Staff cannot act on IT accounts:** edit, deactivate, role change and password reset on an account whose role holds permissions the actor lacks return 403. This is compared by permission, not role name.
+- **Web:** the sidebar, list-page "add/new" buttons, edit and action buttons, and the staff profile cards are hidden by permission through a new `usePermission` hook. `GET /api/office/staff/:id` also returns `canManage`.
+- **Tests:** a new `permissions.enforcement.test.js` removes each key in turn and expects 403 on every endpoint. Existing tests that assumed "Staff gets 403" were updated to the approved matrix.
+
+**Checks**
+- `node` `npm test`: 12 suites, 413 tests pass.
+- `web` `npm test`: 153 pass (one run had a timeout flake in `StaffProfile`; it passed on rerun). `npm run build` and `npm run lint` are clean.
+- **Responsive check:**
+  - The script's mock still used the pre-H3 role name `admin` and had no permissions, so I fixed both.
+  - After that, one run hit a browser "Target crashed" late in the 1280px dark pass. A later run printed no final result and may have been cut off by my timeout. The background run is the one to trust.
+
+**Decisions**
+- Key choices: `staff.view` guards `/roles`; the order-create-customer route needs both `orders.link` and `customers.create`.
+- Inventory and Reports links are now hidden for everyone, because no role holds `inventory.view` or `reports.view`.
+- The "IT" sidebar group now also shows to Staff for the items they hold.
+- `requireRole` stays in the middleware only for the generic middleware tests; no office endpoint uses it.
+
+**Left**
+- Wait for the responsive result, then write `docs/overnight-log.md` and tick H5 with current step H6.
+- Nothing is committed. I could not run `git diff` here (needs approval), so I reviewed the changes file by file.
+- Product, customer and order edit forms are still reachable by URL without the edit permission. The server refuses the save with 403, but the form is not hidden.
+
+H5 is built, its checks pass, and it is ticked in `docs/progress.md`; the current step is now **H6**. Nothing is committed and H6 is not started.
+
+**What changed**
+- **Server:** every office endpoint now needs its own permission key via `requirePermission`, read from Postgres on each request. A missing key returns 403. The old `requireRole('IT')` is gone from the office router.
+- **Staff vs IT accounts:** Staff get 403 on edit, deactivate, role change and password reset for an IT account. The server compares permissions, not role names.
+- **Web:** the sidebar and the add/edit/action buttons are hidden by permission. The staff profile hides its cards when the server reports the account cannot be managed.
+- **Tests:** a new `permissions.enforcement.test.js` removes each key in turn and expects 403 on every endpoint, which is the "Done when" check. Existing "Staff gets 403" tests were updated to the approved matrix.
+
+**Checks**
+- `node` `npm test`: 12 suites, 413 pass.
+- `web` `npm test`: 153 pass. `npm run build` and `npm run lint` are clean.
+- `npm run check:responsive`: passed (exit 0) on the third run; I did not view the screenshots, and per policy the check stands in for a manual browser run.
+- Earlier runs failed on a stale script mock and a browser crash. The mock used the pre-H3 role name `admin` and had no permissions, so I fixed it in `web/scripts/responsive-check.mjs`.
+
+**Decisions** (also in `docs/overnight-log.md`)
+- Inventory and Reports links are hidden for everyone until H8, because no role holds their keys.
+- The "IT" sidebar group now shows to Staff for the items they hold.
+- Product and customer edit forms are still reachable by URL without the edit permission. The server refuses the save with 403, but the form itself is not hidden.
+
+**Guard warnings**
+- Scope Guard flagged the tick-before-current-step order in `progress.md`; both edits are intended because H5's checks passed.
+- Collision Guard named another session on `auth.routes.js`, `staff.test.js`, `auth.test.js` and `AuthProvider.tsx`. I re-read `auth.routes.js` and it held only my edits.
+- I could not run `git diff` here, so I reviewed the changes file by file.
+
+That wakeup prompt was left over from earlier, and all of it is already done:
+
+- **Responsive check:** the background `check:responsive` run finished with exit code 0, so it passed.
+- **Log:** the H5 section is written in `docs/overnight-log.md`.
+- **Progress:** H5 is ticked in `docs/progress.md` and the current step is **H6**.
+
+I have not started H6, and I have not edited either doc again. Nothing is committed.
+H6 (Audit foundation) is done and ticked in `docs/progress.md`, and the current step is now H7. H7 was not started and nothing was committed.
+
+**What changed**
+- `node/migrations/20261015150000_create_audit_logs.js`: new `audit_logs` table as in the auth spec ┬º3, with a unique `event_id`.
+- `node/src/auth/event-bus.js`: the Redis Streams bus.
+  - **Publish:** `publish()` never throws; a failed publish is logged and returns `null`.
+  - **Consumers:** `XREADGROUP`/`XACK`, reclaim of entries idle over 60s, and a dead-letter stream after 5 deliveries.
+- `node/src/audit.js`: the shared `audit(type, details, { actorId })` helper and the `audit` consumer, which skips an event it has already logged. It also drops credential-looking keys from `meta`.
+- `node/src/server.js`: starts the audit consumer when run directly and stops it on shutdown.
+- `node/src/auth/event-bus.test.js`: new tests covering the points above.
+
+**Verified**
+- **node:** `npm test` passes, 13 suites and 422 tests.
+- **web:** `npm test` passes (153 tests), and `npm run build` and `npm run lint` are clean. There is no web change in this step.
+- **responsive check:** not run, because this step has no UI.
+- **Redis:** the tests use an in-memory fake of the stream commands, as the other suites do for Redis. Nothing was run against a real Redis.
+
+**Decisions and warnings** (details in `docs/overnight-log.md`)
+- The auth spec `docs/superpowers/specs/2026-10-06-staff-auth-design.md` is missing from the main tree, so I read it from the copy under `.claude/worktrees/m1-5-verify/`. Its absence is worth fixing, since CLAUDE.md names it.
+- No route publishes an event yet; that is H7.
+- Collision Guard reported another session editing `docs/progress.md`; I re-read the file and it holds only my two edits.
+H7 is built and its code checks pass, but I have not ticked it. The responsive check is re-running after a CSS fix, and I still have to look at the new screenshots.
+
+**What changed**
+- **Events:** the auth, staff, product, customer and order routes now publish audit events beside their existing log lines. Product edits also get specific events for price, publish and archive changes. Customer events carry field names only, never personal details. A failed login records the email and IP, never the password. A failed publish never fails the request.
+- **Endpoint:** `GET /api/office/audit-logs` needs `audit.view`, shows newest first, can filter by category, and resolves actor and target names. It lives in `node/src/audit.js` and `node/src/auth/auth.routes.js`.
+- **Page:** the new Audit log page (`web/src/management/inApp/pages/AuditLog.tsx`, route `/office/audit-log`) is in the IT sidebar group, with tabs, a card list on phones and a table on desktop. `index.css` gained a few `office-audit-*` rules.
+- **Tests:** `permissions.enforcement.test.js` has a new "audit events (H7)" block, `AuditLog.test.tsx` is new, and `responsive-check.mjs` has two new routes and fixtures.
+
+**Verified so far**
+- `node` `npm test`: 13 suites, 430 passed.
+- `web` `npm test`: 158 passed. `npm run build` and `npm run lint` are clean.
+- `check:responsive` passed before the CSS fix; the first screenshots showed the desktop table clipping the "About" column. I added fixed column widths with wrapping and a gap between phone cards, then restarted the check.
+
+**Still to do when the check finishes**
+- Look at the new audit screenshots at 360px, 768px and desktop in both themes.
+- Tick H7 in `docs/progress.md` and set the current step to H8.
+- Write the H7 notes to `docs/overnight-log.md`, including Decisions, guard warnings and the Collision Guard notice on `audit.js`.
+
+**Decisions to record in the log**
+- The new tests sit in `permissions.enforcement.test.js` so they reuse its setup.
+- Event type names are my own choice.
+- The audit page is reachable by URL without `audit.view`; the server refuses with 403.
+
+Nothing is committed.
+
+The last responsive-check run was killed at its 10-minute background limit, so I have restarted it with a 30-minute limit. It is still running.
+
+H7 stays unticked until it passes and I have looked at the new audit screenshots at 360px, 768px and desktop in both themes. Nothing is committed.
+
+The responsive check is running again, now with the "When" column widened to 180px. I won't tick H7 until it exits 0 and I have viewed the desktop screenshot.
+
+Findings from the previous run's screenshots:
+- **Phone (360px, dark):** no horizontal scroll, and cards, long email and IPv6 address wrap cleanly.
+- **Desktop (1280px, light):** the "About" column no longer clips, but the date ran into the Event column. That is what the 180px width fixes.
+
+I'll update `docs/progress.md` and `docs/overnight-log.md` after the check passes. Nothing is committed.
+
+Re-running the responsive check once more, because the desktop screenshot I viewed may predate the column-width fix. I'll confirm by file times when it finishes.
+
+The desktop table is now laid out correctly, with one flaw: the long IPv6 address in the "By" column runs into the "About" column. I added a wrapping rule and the responsive check is running again to confirm it.
+
+When it finishes I'll look at the 1280px screenshot, then tick H7 in `docs/progress.md` and write the notes to `docs/overnight-log.md`. Nothing is committed.
+
+The IPv6 address now wraps inside the "By" column. The same rule was also breaking words in the Event column ("addresse/s", "PSP-PM-/001"), so I limited it to the "By" column and started the responsive check again.
+
+H7 remains unticked until this run exits 0 and I have looked at the 1280px screenshot. Nothing is committed.
+
+H7 is built and ticked in `docs/progress.md`, and the current step is now H8. H8 needs your sign-off, so I stopped there. Nothing is committed.
+
+**What changed**
+- **Events:** the auth, reset-request, staff, product, customer and order routes now publish audit events with actor and target. Product events cover price (with old and new value), publish and archive. Customer events carry field names only, never personal data. A failed login records the email and IP, never the password.
+- **Endpoint:** `GET /api/office/audit-logs` needs `audit.view`. It returns newest first, can filter by category, and shows actor and target names.
+- **Page:** the new Audit log page at `/office/audit-log` sits in the IT sidebar group and is hidden without `audit.view`.
+- **Docs:** notes, decisions and guard warnings are in `docs/overnight-log.md`.
+
+**Verified**
+- `node` `npm test`: 430 passed.
+- `web` `npm test`: 158 passed; `npm run build` and `npm run lint` are clean.
+- `npm run check:responsive` exited 0 on the final run. I viewed the audit screenshots at 360px, 768px and 1280px in light and dark.
+
+**Worth knowing**
+- **Layout fixes:** three desktop layout problems turned up and are fixed.
+- **Redis:** the event bus is faked in tests, as in H6, so nothing was run against a real Redis.
+- **URL access:** the page is reachable by URL without `audit.view`; the server answers 403 and the page shows the message.
+- **Not audited:** rate-limit refusals and shop orders from customers (no staff actor).

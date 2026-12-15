@@ -4,8 +4,10 @@ Plan: `docs/management-plan.md`. Tick a box only when that step's "Done when" ch
 UI steps also need the responsive check (360px, 768px, desktop) before ticking.
 Replanned: 2026-10-07. Re-ordered 2026-10-14 (shop first): M5.6 → C2 → C3 → C4 → C5 → C6 → C7, then back to M4.1.
 M4.1–M4.3 ticked on 2026-10-14 at the user's instruction after a code check (see `docs/overnight-log.md` for the checks still open).
-Overnight order after M4.8: M6.1 → M6.2 → M6.3 → M6.4 → M7.1 → M7.2 → M7.3 → M7.5, then Current step is set to M7.4 (needs the user) and the run stops.
-Current step: **M7.3**
+Overnight order after M4.8: M6.1 → M6.2 → M6.3 → M6.4 → M7.1 → M7.2 → M7.3 → M7.5. M7.4 was built on 2026-10-15 at the user's instruction.
+Overnight order from 2026-10-15: H1 → H2, then Current step is set to H3 (needs the user: approve the role matrix first) and the run stops.
+Overnight order from 2026-10-15 (second run): H4 → H5 → H6 → H7, then Current step is set to H8 (needs the user's sign-off) and the run stops.
+Current step: **H8** (needs the user's sign-off; the overnight run stops here)
 
 ## M1 — Management Shell
 
@@ -72,17 +74,17 @@ Current step: **M7.3**
 
 - [x] M7.1 Order data model
 - [x] M7.2 Orders queue
-- [ ] M7.3 Order detail and status
-- [ ] M7.4 Staff-created orders
-- [ ] M7.5 Link guest orders to customers
+- [x] M7.3 Order detail and status
+- [x] M7.4 Staff-created orders
+- [x] M7.5 Link guest orders to customers
 
 ## H — Hardening before launch
 
-- [ ] H1 Password security (old M3.4)
-- [ ] H2 Cookie/proxy/security review (old M3.5)
-- [ ] H3 Roles (old M5.1)
-- [ ] H4 Permissions (old M5.2)
-- [ ] H5 Permission enforcement (old M5.3)
-- [ ] H6 Audit foundation (old M6.1)
-- [ ] H7 Audit events (old M6.2 + M6.3)
+- [x] H1 Password security (old M3.4)
+- [x] H2 Cookie/proxy/security review (old M3.5)
+- [x] H3 Roles (old M5.1)
+- [x] H4 Permissions (old M5.2)
+- [x] H5 Permission enforcement (old M5.3)
+- [x] H6 Audit foundation (old M6.1)
+- [x] H7 Audit events (old M6.2 + M6.3)
 - [ ] H8 Final security review (old M6.4)

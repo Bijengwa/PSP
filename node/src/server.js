@@ -9,9 +9,16 @@ const { logger, createHttpLogger } = require('./logger');
 
 const app = express();
 
-// Behind a hosting proxy (Render), trust that many proxy hops so req.ip is the
-// visitor's real address and the per-IP rate limits work. 0 (default) trusts none.
-app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 0);
+// Behind a reverse proxy (Render), req.ip (rate limits, login logs) is the proxy's address
+// unless Express is told how many proxy hops to trust. Set TRUST_PROXY to the hop count
+// (e.g. 1). TRUST_PROXY_HOPS is the older name render.yaml uses and is still read.
+// Unset means no proxy: X-Forwarded-For is ignored, so a client cannot spoof its IP.
+function parseTrustProxy(value) {
+  if (value === undefined || value === '' || value === 'false') return false;
+  if (/^\d+$/.test(value)) return Number(value);
+  throw new Error('TRUST_PROXY must be a number of proxy hops (e.g. 1) or unset');
+}
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY || process.env.TRUST_PROXY_HOPS));
 const PORT = Number(process.env.PORT) || 5000;
 // On Render the site's own address is RENDER_EXTERNAL_URL, used when CLIENT_ORIGIN is not set.
 const CLIENT_ORIGIN =
@@ -89,7 +96,7 @@ app.use('/api/office', require('./auth/auth.routes').officeRouter);
 app.use('/api', (req, res) => {
   res.status(404).json({
     success: false,
-    error: { message: `Route not found: ${req.method} ${req.originalUrl}` },
+    error: { message: 'Route not found' },
   });
 });
 
@@ -126,6 +133,15 @@ if (process.env.WEB_DIST_DIR) {
 // eslint-disable-next-line no-unused-vars
 function errorHandler(err, req, res, next) {
   const status = err.status || err.statusCode || 500;
+
+  // body-parser errors carry parser internals (token positions, limits); send fixed text.
+  if (typeof err.type === 'string' && err.type.startsWith('entity.')) {
+    const tooLarge = err.type === 'entity.too.large';
+    return res.status(tooLarge ? 413 : 400).json({
+      success: false,
+      error: { message: tooLarge ? 'Request body too large' : 'Invalid request body' },
+    });
+  }
 
   if (status >= 500) {
     (req.log || logger).error({ err, reqId: req.id }, 'Unhandled error');
@@ -165,6 +181,7 @@ async function stop(server) {
     });
     logger.info('HTTP server closed');
   }
+  await require('./auth/event-bus').stopConsumers();
   await redis.disconnect();
   await db.destroy();
   logger.info('Database pool closed');
@@ -174,6 +191,10 @@ async function stop(server) {
 if (require.main === module) {
   start()
     .then((server) => {
+      // Bus consumers run inside the API process (auth spec §5). Not in start(), so
+      // tests that call start() do not open extra Redis connections.
+      require('./audit').startAuditConsumer();
+
       let shuttingDown = false;
       function shutdown(signal) {
         if (shuttingDown) return;

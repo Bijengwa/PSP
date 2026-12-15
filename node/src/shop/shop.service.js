@@ -58,8 +58,23 @@ async function listShopCategories() {
     .join(liveQuery().select('p.category_id').as('live'), 'live.category_id', 'c.id')
     .groupBy('c.id')
     .orderBy(['c.sort_order', 'c.id'])
-    .select('c.name', 'c.slug', db.raw('count(*) as product_count'));
-  return rows.map((row) => ({ name: row.name, slug: row.slug, productCount: Number(row.product_count) }));
+    .select(
+      'c.name',
+      'c.slug',
+      db.raw('count(*) as product_count'),
+      // Main photo of the newest live product in the category that has one.
+      db.raw(
+        `(select i.url from product_images i join products p on p.id = i.product_id
+          where p.category_id = c.id and p.is_published = true and p.is_archived = false
+          order by p.created_at desc, p.id, i.is_main desc, i.sort_order, i.created_at limit 1) as image_url`,
+      ),
+    );
+  return rows.map((row) => ({
+    name: row.name,
+    slug: row.slug,
+    productCount: Number(row.product_count),
+    imageUrl: row.image_url ?? null,
+  }));
 }
 
 // Search by name, brand or SKU (the SKU is matched but never returned).
@@ -167,6 +182,17 @@ function withoutRowData(err) {
 // Quotation lines are saved without a price and left out of the total. Stock is not
 // decreased: staff do that when they confirm the order.
 async function createShopOrder(guest, lines) {
+  const result = await placeOrder(guest, lines, { source: 'shop' });
+  if (result.problems) return result;
+  // The shop's answer is the number and total only, never the internal id.
+  const { orderNumber, totalTzs } = result.order;
+  return { order: { orderNumber, totalTzs } };
+}
+
+// The transaction behind both kinds of order. `extra` adds the columns that differ:
+// source, and for staff orders the customer and who entered it. Returns the same
+// shape as createShopOrder, with the order's `id` as well.
+async function placeOrder(guest, lines, extra) {
   try {
     return await db.transaction(async (trx) => {
       const rows = await trx('products')
@@ -205,14 +231,14 @@ async function createShopOrder(guest, lines) {
       const [order] = await trx('orders')
         .insert({
           ...guest,
-          source: 'shop',
+          ...extra,
           total_tzs: String(total),
           has_quotation_lines: items.some((item) => item.unit_price_tzs === null),
         })
         .returning(['id', 'order_number', 'total_tzs']);
       await trx('order_items').insert(items.map((item) => ({ ...item, order_id: order.id })));
 
-      return { order: { orderNumber: order.order_number, totalTzs: Number(order.total_tzs) } };
+      return { order: { id: order.id, orderNumber: order.order_number, totalTzs: Number(order.total_tzs) } };
     });
   } catch (err) {
     throw withoutRowData(err);
@@ -227,4 +253,5 @@ module.exports = {
   getShopProduct,
   getCartPrices,
   createShopOrder,
+  placeOrder,
 };

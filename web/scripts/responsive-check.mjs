@@ -4,6 +4,7 @@
 // API calls are answered with fixtures, so no database or Redis is needed.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
@@ -65,7 +66,7 @@ const ROUTES = [
     ready: '.office-role-option',
     act: async (page) => {
       await page.getByRole('button', { name: 'Change role' }).click()
-      await page.getByRole('radio', { name: /Admin/ }).check()
+      await page.getByRole('radio', { name: /IT/ }).check()
       await page.locator('.office-role-form').scrollIntoViewIfNeeded()
     },
   },
@@ -110,8 +111,9 @@ const ROUTES = [
     },
   },
   { name: 'office-customer-edit', path: '/office/customers/c2/edit', ready: '.office-address' },
-  { name: 'office-customer-detail', path: '/office/customers/c2', ready: '.office-customer-address' },
-  // c3 is answered with no contacts, addresses or notes.
+  // c2 has five linked orders on the first page of seven (M7.5).
+  { name: 'office-customer-detail', path: '/office/customers/c2', ready: '.office-customer-order' },
+  // c3 is answered with no contacts, addresses, notes or orders.
   { name: 'office-customer-detail-empty', path: '/office/customers/c3', ready: '.office-profile-head' },
   { name: 'office-orders', path: '/office/orders', ready: '.office-list-footer' },
   {
@@ -122,6 +124,82 @@ const ROUTES = [
       await page.locator('.office-list-footer').waitFor()
       await page.getByLabel('Source').selectOption('staff')
       await page.getByLabel('Search by order number, name or phone').fill('no-such-order-with-a-long-search')
+    },
+  },
+  // o2: a new order with a very long name, a large total and a quotation line.
+  { name: 'office-order-detail', path: '/office/orders/o2', ready: '.office-order-items' },
+  {
+    name: 'office-order-edit-items',
+    path: '/office/orders/o2',
+    ready: '.office-order-items.is-editing',
+    act: async (page) => {
+      await page.locator('.office-order-items').waitFor()
+      await page.getByRole('button', { name: /Edit items/ }).click()
+      await page.getByRole('button', { name: /^More / }).first().click()
+    },
+  },
+  {
+    // The cancel question with its reason field, after trying without a reason.
+    name: 'office-order-cancel',
+    path: '/office/orders/o2',
+    ready: '.office-order-confirm .field-error',
+    act: async (page) => {
+      await page.locator('.office-order-items').waitFor()
+      await page.getByRole('button', { name: 'Cancel order' }).click()
+      await page.locator('.office-order-confirm').getByRole('button', { name: 'Cancel order' }).click()
+    },
+  },
+  // o6: cancelled with a reason, linked to a customer, entered by staff.
+  { name: 'office-order-cancelled', path: '/office/orders/o6', ready: '.office-order-steps' },
+  // M7.5. o2 is an unlinked shop order whose phone matches the long-named company.
+  { name: 'office-order-link', path: '/office/orders/o2', ready: '.office-link-match' },
+  {
+    name: 'office-order-link-search',
+    path: '/office/orders/o2',
+    ready: '[aria-label="Search results"]',
+    act: async (page) => {
+      await page.locator('.office-link-match').waitFor()
+      await page.getByLabel('Find another customer').fill('Asha')
+      await page.getByLabel('Find another customer').scrollIntoViewIfNeeded()
+    },
+  },
+  {
+    name: 'office-order-link-create',
+    path: '/office/orders/o2',
+    ready: '.office-order-link .office-confirm',
+    act: async (page) => {
+      await page.locator('.office-link-match').waitFor()
+      await page.getByRole('button', { name: 'Create customer from this order' }).click()
+    },
+  },
+  // o5: a closed shop order linked to Asha Mushi.
+  { name: 'office-order-linked', path: '/office/orders/o5', ready: '.office-link-current' },
+  // M7.4. The empty form, and a form with a customer chosen and products added.
+  { name: 'office-order-new', path: '/office/orders/new', ready: '.office-order-new .office-card' },
+  {
+    name: 'office-order-new-filled',
+    path: '/office/orders/new',
+    ready: '.office-order-new .office-order-items',
+    act: async (page) => {
+      await page.getByLabel(/Find a customer/).fill('Asha')
+      await page.locator('.office-link-option .office-link-action').first().click()
+      await page.getByLabel('Add a product').fill('mon')
+      const add = page.locator('.office-order-new button[aria-label^="Add "]:not([disabled])')
+      await add.first().waitFor()
+      await add.first().click()
+      await add.first().click()
+      await page.getByRole('button', { name: /^More / }).first().click()
+    },
+  },
+  // H7. Every kind of event, a long email and name, an unknown type, a pager.
+  { name: 'office-audit-log', path: '/office/audit-log', ready: '.office-list-footer' },
+  {
+    name: 'office-audit-log-empty',
+    path: '/office/audit-log',
+    ready: '.office-customer-empty',
+    act: async (page) => {
+      await page.locator('.office-list-footer').waitFor()
+      await page.getByRole('button', { name: 'Orders' }).click()
     },
   },
   { name: 'shop-home', path: '/', ready: '.shop-category-count' },
@@ -295,7 +373,7 @@ const staffList = [
     fullName: 'Amina Mushi',
     email: 'amina@psp.example',
     phone: '+255 754 100 200',
-    role: 'admin',
+    role: 'IT',
     isActive: true,
     mustChangePassword: false,
     lastLoginAt: '2026-10-14T06:10:00.000Z',
@@ -324,6 +402,56 @@ const staffList = [
     createdAt: '2026-10-10T08:00:00.000Z',
   },
 ]
+
+// Audit events (H7): one of each shape, with a long name, a long email and an unknown type.
+const auditEvent = (n, patch) => ({
+  id: String(n),
+  type: 'auth.login_succeeded',
+  actorId: 's1',
+  actorName: 'Amina Mushi',
+  targetId: null,
+  targetName: null,
+  ip: '203.0.113.7',
+  meta: {},
+  createdAt: new Date(Date.UTC(2026, 9, 15, 8, 60 - n)).toISOString(),
+  ...patch,
+})
+const auditEvents = [
+  auditEvent(1, {
+    type: 'auth.login_failed',
+    actorId: null,
+    actorName: null,
+    ip: '2001:0db8:85a3:0000:0000:8a2e:0370:7334',
+    meta: { email: 'someone.with.a.very.long.address.at.a.long.domain@pspengineering.example' },
+  }),
+  auditEvent(2, {
+    type: 'product.price_changed',
+    targetId: 'p1',
+    meta: { sku: 'PSP-PM-001', field: 'priceTzs', from: 4250000, to: 4500000 },
+  }),
+  auditEvent(3, { type: 'product.archived', targetId: 'p2', meta: { sku: 'PSP-XR-0002-LONG-REFERENCE' } }),
+  auditEvent(4, { type: 'order.status_changed', targetId: 'o2', meta: { status: 'cancelled', orderNumber: 'PSP-000124' } }),
+  auditEvent(5, {
+    type: 'customer.updated',
+    targetId: 'c2',
+    meta: { fields: ['companyName', 'tin', 'contactPerson', 'addresses'] },
+  }),
+  auditEvent(6, {
+    type: 'staff.role_changed',
+    actorName: 'Rehema Mwanaisha Kisanga-Lyimo',
+    targetId: 'st1',
+    targetName: 'Grace Mollel',
+    meta: { from: 'staff', to: 'IT' },
+  }),
+  auditEvent(7, { type: 'stock.adjusted' }),
+]
+
+// A category tab with no events answers an empty page.
+function auditLogs(category) {
+  const events = category ? auditEvents.filter((event) => event.type.startsWith(`${category}.`)) : auditEvents
+  const empty = category === 'order'
+  return ok({ events: empty ? [] : events, total: empty ? 0 : category ? events.length : 53, page: 1, pageSize: 25 })
+}
 
 // Customers: an individual, a long-named company with TIN and contact person, one with
 // no contact details and one with a foreign phone. The total spans two pages.
@@ -389,6 +517,45 @@ const orders = [
   orderRow(5, { status: 'closed', paymentStatus: 'paid', guestName: 'Kilimanjaro Clinic', totalTzs: 85000, itemCount: 1 }),
   orderRow(6, { status: 'cancelled', guestName: 'Rehema Kisanga', totalTzs: 21000000 }),
 ]
+
+// One order's detail page, built from its queue row.
+function orderDetail(id) {
+  const row = orders.find((item) => item.id === id) ?? orders[1]
+  const next = { new: ['confirmed', 'cancelled'], confirmed: ['delivered', 'cancelled'], delivered: ['closed'], closed: [], cancelled: [] }
+  const placed = row.createdAt
+  const cancelled = row.status === 'cancelled'
+  return ok({
+    order: {
+      ...row,
+      customer: cancelled
+        ? { id: 'c2', type: 'company', name: customers[1].companyName }
+        : row.id === 'o5'
+          ? { id: 'c1', type: 'individual', name: customers[0].fullName }
+          : null,
+      createdBy: cancelled ? { id: 's1', fullName: 'Amina Mushi' } : null,
+      source: cancelled ? 'staff' : row.source,
+      guestEmail: cancelled ? null : 'procurement.office@bugando-medical-centre.example',
+      deliveryAddress: 'Wurzburg Road, Plot 1, opposite the main gate, Block C medical stores',
+      notes: cancelled ? '' : 'Please call the procurement office before delivery. Deliveries only on weekdays, 08:00 to 15:00.',
+      totalTzs: 1250000000,
+      hasQuotationLines: true,
+      cancelReason: cancelled ? 'The customer ordered the same items twice. Kept PSP-000127 instead.' : null,
+      updatedAt: placed,
+      confirmedAt: cancelled ? placed : null,
+      deliveredAt: null,
+      closedAt: null,
+      cancelledAt: cancelled ? placed : null,
+      paidAt: null,
+      nextStatuses: next[row.status],
+      itemsEditable: row.status === 'new',
+      items: [
+        { id: 'i1', productId: 's1', productName: SHOP_NAMES[1][0], productSku: 'PM-12-6P-EXT-WALL', unitPriceTzs: 4850000, quantity: 10, lineTotalTzs: 48500000 },
+        { id: 'i2', productId: 's11', productName: 'Dental Chair Unit', productSku: 'DCU-1', unitPriceTzs: 1201500000, quantity: 1, lineTotalTzs: 1201500000 },
+        { id: 'i3', productId: 's2', productName: 'CT Scanner, 64-Slice', productSku: 'CT-64', unitPriceTzs: null, quantity: 1, lineTotalTzs: null },
+      ],
+    },
+  })
+}
 
 const shopCategories = [
   { name: 'Imaging', slug: 'imaging', productCount: 14 },
@@ -476,7 +643,35 @@ function answer(url, request) {
   }
   if (pathname === '/api/auth/me') {
     return ok({
-      staff: { id: 's1', fullName: 'Amina Mushi', email: 'amina@psp.example', role: 'admin', mustChangePassword: false },
+      staff: {
+        id: 's1',
+        fullName: 'Amina Mushi',
+        email: 'amina@psp.example',
+        role: 'IT',
+        mustChangePassword: false,
+        // Every key (H4): the sidebar and the action buttons show by permission.
+        permissions: [
+          'staff.view',
+          'staff.register',
+          'staff.edit',
+          'staff.change_role',
+          'staff.deactivate',
+          'staff.reset_password',
+          'reset_requests.view',
+          'reset_requests.manage',
+          'products.view',
+          'products.create',
+          'products.edit',
+          'customers.view',
+          'customers.create',
+          'customers.edit',
+          'orders.view',
+          'orders.create',
+          'orders.update',
+          'orders.link',
+          'audit.view',
+        ],
+      },
     })
   }
   if (pathname === '/api/office/products/categories') return ok({ categories })
@@ -491,11 +686,12 @@ function answer(url, request) {
   }
   const one = pathname.match(/^\/api\/office\/products\/(p\d+)$/)
   if (one) return ok({ product: products.find((item) => item.id === one[1]) ?? products[0] })
+  if (pathname === '/api/office/audit-logs') return auditLogs(searchParams.get('category'))
   if (pathname === '/api/office/reset-requests') return ok({ requests: [], total: 0 })
   if (pathname === '/api/office/roles') {
     return ok({
       roles: [
-        { name: 'admin', description: 'Full access to the office' },
+        { name: 'IT', description: 'Full access to the office' },
         { name: 'staff', description: 'Normal office employee' },
       ],
     })
@@ -503,7 +699,10 @@ function answer(url, request) {
   if (pathname === '/api/office/staff') return ok({ staff: staffList, total: 31, page: 1, pageSize: 25 })
   if (pathname === '/api/office/customers') {
     const counts = { all: 27, individual: 15, company: 12 }
-    if (searchParams.get('q')) return ok({ customers: [], total: 0, page: 1, pageSize: 25, counts: { all: 0, individual: 0, company: 0 } })
+    const q = searchParams.get('q')
+    if (q?.startsWith('no-such')) return ok({ customers: [], total: 0, page: 1, pageSize: 25, counts: { all: 0, individual: 0, company: 0 } })
+    // The order page's customer search (M7.5).
+    if (q) return ok({ customers: customers.slice(0, 3), total: 3, page: 1, pageSize: 25, counts })
     return ok({ customers, total: 27, page: 1, pageSize: 25, counts })
   }
   // A typed phone matches the long-named company; the customer being edited is left out.
@@ -527,6 +726,12 @@ function answer(url, request) {
     })
   }
   if (pathname === '/api/office/orders') {
+    // A customer's orders (M7.5): c2 has seven, c3 none.
+    const customerId = searchParams.get('customerId')
+    if (customerId) {
+      const mine = customerId === 'c2' ? orders.slice(0, 5).map((row) => ({ ...row, customerId })) : []
+      return ok({ orders: mine, total: mine.length ? 7 : 0, page: 1, pageSize: 25 })
+    }
     // The sidebar asks for new orders only, to show its badge.
     if (searchParams.get('status') === 'new' && !searchParams.get('page')) return ok({ orders: [], total: 4, page: 1, pageSize: 25 })
     const none = { all: 0, new: 0, confirmed: 0, delivered: 0, closed: 0, cancelled: 0 }
@@ -534,6 +739,8 @@ function answer(url, request) {
     const counts = { all: 38, new: 4, confirmed: 9, delivered: 6, closed: 17, cancelled: 2 }
     return ok({ orders, total: 38, page: 1, pageSize: 25, counts })
   }
+  const orderOne = pathname.match(/^\/api\/office\/orders\/([^/]+)$/)
+  if (orderOne) return orderDetail(orderOne[1])
   const staffProfile = pathname.match(/^\/api\/office\/staff\/([^/]+)$/)
   if (staffProfile) {
     const inactive = staffProfile[1] === 'st2' ? { isActive: false, mustChangePassword: false } : {}
@@ -543,6 +750,19 @@ function answer(url, request) {
 }
 
 // ---------- helpers ----------
+
+// Windows can briefly lock a screenshot being replaced (a virus scan or the file
+// indexer reading the old one). Try again a few times before giving up.
+async function saveShot(file, image) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await writeFile(file, image)
+    } catch (error) {
+      if (attempt >= 5 || !['UNKNOWN', 'EBUSY', 'EPERM'].includes(error?.code)) throw error
+      await new Promise((resolve) => setTimeout(resolve, 200 * attempt))
+    }
+  }
+}
 
 function findBrowser() {
   if (process.env.BROWSER_PATH && existsSync(process.env.BROWSER_PATH)) return process.env.BROWSER_PATH
@@ -659,13 +879,10 @@ try {
           if (metrics.h1s !== 1) problems.push(`${metrics.h1s} h1 headings`)
           if (metrics.missing.length) problems.push(`missing ${metrics.missing.join(', ')}`)
         }
-        await page.screenshot({
-          path: path.join(shotsDir, `${route.name}-${size.name}-${theme}.png`),
-          fullPage: true,
-        })
+        await saveShot(path.join(shotsDir, `${route.name}-${size.name}-${theme}.png`), await page.screenshot({ fullPage: true }))
         if (route.print && size.name === '768') {
           await page.emulateMedia({ media: 'print' })
-          await page.screenshot({ path: path.join(shotsDir, `${route.name}-print-${theme}.png`), fullPage: true })
+          await saveShot(path.join(shotsDir, `${route.name}-print-${theme}.png`), await page.screenshot({ fullPage: true }))
           await page.emulateMedia({ media: 'screen' })
         }
         console.log(`${problems.length ? 'FAIL' : 'ok  '} ${label}${problems.length ? ': ' + problems.join('; ') : ''}`)

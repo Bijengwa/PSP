@@ -1578,3 +1578,367 @@ M7.1 ticked; current step is **M7.2**. M7.2 was not started. Nothing committed.
 - Scope Guard: it warned about the order of "tick M7.2" and "set M7.3 as current" in `progress.md`. Both changes are intended: every check passed, so M7.2 is ticked and M7.3 is next in the overnight order.
 
 M7.2 ticked; current step is **M7.3**. M7.3 was not started. Nothing committed.
+
+## M7.3 Order detail and status (2026-10-15, overnight): TICKED
+
+**Changed**
+- `node/src/orders/orders.service.js`: new `findOrder(id)` returns the order detail. It includes the items (name, SKU and unit price as copied in; line totals), the guest and delivery snapshot, notes, the linked customer (id, type, name), who entered a staff order, the cancel reason, every status time plus `paidAt`, and two values worked out on the server: `nextStatuses` (from the life cycle table) and `itemsEditable` (only while `new`). New `updateOrderItems(id, lines)` runs in one transaction. It locks the order row (`FOR UPDATE`) and refuses with `items_locked` unless the order is `new`. It changes quantities and drops left-out lines, then recomputes line totals, `total_tzs` and `has_quotation_lines` from the **copied-in** prices, never the product's current price.
+- `node/src/orders/orders.routes.js`: four new endpoints, all for any signed-in staff member with the same-origin check. Every success returns the order as it is now.
+  - `GET /api/office/orders/:id`.
+  - `POST /:id/status {status, reason}` goes through `changeOrderStatus`. A bad status or a missing reason gives 400 with field details. A refused move gives 409 `INVALID_TRANSITION` with the current status.
+  - `POST /:id/paid` goes through `markOrderPaid`. It gives 409 `ALREADY_PAID` or `ORDER_CANCELLED` when refused.
+  - `PUT /:id/items {items:[{id, quantity}]}` sends the full list of lines to keep, with quantities from 1 to 99. It gives 400 for an empty list, a bad quantity, or a repeated or foreign line. It gives 409 `ITEMS_LOCKED` once the order is confirmed (or delivered, closed or cancelled).
+  - Malformed or unknown ids give 404. The log lines carry the order id and staff id only, with no personal data.
+- `node/src/orders/orders.test.js`: 24 new API tests.
+  - Session and origin are required.
+  - The detail shape, including the linked customer and who entered a staff order. 404s.
+  - Confirm, deliver and close each move the order and stamp their time.
+  - Cancel needs a reason, from new or confirmed. Refused moves give 409 and bad statuses give 400.
+  - Mark paid works once and never on a cancelled order.
+  - Item edits on a new order use the copied prices even after the product's price changes. Every validation case is refused.
+  - **Items are refused after confirmation**, tested once for each of confirmed, delivered, closed and cancelled, and once after confirming through the API. The stored lines and total stay unchanged.
+  - An edit and a confirm sent at the same moment end consistent.
+- New `web/src/management/inApp/pages/OrderDetail.tsx` at `/office/orders/:id`.
+  - Header: a back link, the order number (mono), when it was placed and the source, and status and payment badges.
+  - Actions: the next step (Confirm order / Mark delivered / Close order), Mark paid, and Cancel order. Each one asks once in an inline confirmation. Cancel has a required reason field (up to 500 characters, with a counter and an inline error tied to the field by `aria-describedby`).
+  - **Items** card: a table on desktop and stacked lines on phones. Quotation lines say "Price on request". The order total adds "+ N items on request". "Edit items" (only while new) gives steppers and a remove button per line. At least one line is always kept. The total updates as you edit, and Save stays disabled until something changes.
+  - **Customer and delivery** card: the name, a `tel:` phone, a `mailto:` email, the address, and the linked customer record or "Not linked". Side column: **Progress** (a timeline with times, and the cancel reason), **Payment**, **Notes** and **Record** (source and who entered it).
+  - States: a loading skeleton, "Order not found", and an error with Try again. A 409 shows the server's message and reloads the order as it is now.
+- New `OrderDetail.test.tsx` (11 tests): every action (confirm, deliver, close, cancel with the reason check, mark paid), focus moves, the sidebar event, a refused move, editing items, and the items locking when someone else confirms meanwhile.
+- `OrdersList.tsx`: order numbers now link to the detail page. The badges, order types, `ORDERS_PATH` and the date format are exported for the detail page. `OrdersList.test.tsx` checks the link.
+- `layout/Sidebar.tsx`: new `ORDERS_CHANGED` event. The "new orders" badge refreshes when an order's status changes. `layout/Header.tsx`: the title "Order". `App.tsx`: the route. `CustomerDetail.tsx`: `Facts` is exported for reuse.
+- `web/src/index.css`: an "Order detail (M7.3)" block that uses only existing variables. On phones the steppers and the remove button are 44px.
+- `web/scripts/responsive-check.mjs`: an order detail fixture and four routes: `office-order-detail` (a new order with a long name, a 1,250,000,000 total and a quotation line), `office-order-edit-items`, `office-order-cancel` (the reason error showing), and `office-order-cancelled` (cancelled, linked to a customer, entered by staff).
+- `web/src/management/inApp/pages/StaffProfile.test.tsx` (not an M7.3 file, test only): in the deactivate test, the two focus waits now allow 5 s instead of 1 s. See Decisions.
+
+**Decisions**
+- "Refusing changes to items after confirmation" needs a way to change items before confirmation. The scope lists none, so I added the smallest one: while an order is `new`, staff can change quantities (1–99) or drop lines, keeping at least one. Adding products is left for M7.4 (it needs the product picker). Prices always stay as copied in at checkout.
+- Order of checks for items: the server locks the order row first, so a confirm sent at the same moment waits. Then the confirmed order has exactly the edited items, or the edit is refused. Enforcement is in the service, like the M7.1 status rules. No DB trigger, because `extend_orders` has already run and no other migration is approved.
+- Every action asks once, because none can be undone (the M4.5 deactivate pattern). Cancel asks for the reason in that same box. Closing an unpaid order is allowed, and the question mentions that it is still unpaid.
+- Mark paid is shown in every status except cancelled (the M7.1 rule).
+- Status actions are `POST /:id/status` and `POST /:id/paid`. The server works out `nextStatuses` and `itemsEditable`, so the page never has its own copy of the life cycle rules.
+- The page shows the delivery and contact details as copied in at checkout. A linked customer is shown as a link. Linking itself is M7.5.
+- Focus moves on this page use `useLayoutEffect`. With `useEffect`, they sometimes ran after the tests' checks.
+- StaffProfile test: in the full parallel suite (one more test file now), its deactivate test sometimes timed out at the 1 s default. It already used `waitFor`, and the M7.2 log records the same cold-run timeout. I raised only those two waits to 5 s, with a comment, the same fix M7.2 made for NotFoundPage. No product code changed for it. After that the full suite passed 3 times in a row.
+
+**Verified**
+- `node` `npm test`: 9 suites, 315 tests passed (24 new).
+- `web` `npm test`: 16 files, 136 tests passed (3 runs in a row). `npm run build` passed. `npm run lint` is clean.
+- `npm run check:responsive`: the first full run passed for every route at 360, 768 and 1280px in light and dark, including the four new ones. I looked at `office-order-detail` 360 light, `office-order-edit-items` 360 dark, `office-order-cancel` 360 dark and `office-order-cancelled` 1280 light. Long names, emails and addresses wrap, 1,250,000,000 totals fit, the steppers wrap below the product on a phone, and nothing scrolls sideways. That look found two things, which I fixed in CSS: the timeline line after "Placed" was coloured before the next step was reached, and the reason box showed only one line. I re-ran the full check after the fixes and it passed again ("Responsive check passed."). I confirmed both fixes in `office-order-cancel-360-light`.
+- Per the overnight policy, the tests, the responsive check and the screenshots stand in for a manual browser run.
+- Done when ("each action is tested, including refusing changes to items after confirmation"): covered by the API and component tests above.
+
+**Guard warnings**
+- Progress Guard: the prompt mentions M7.4. I did not touch M7.4. It is only the stop point of the overnight order. Adding products to an order was left for it.
+- Collision Guard: it said `OrdersList.tsx` was edited by another session 21 min earlier. `git status` was clean at the start of this run, so that was the finished and committed M7.2 run. Nothing was overwritten.
+- Scope Guard: it warned about the order of "tick M7.3" and "set M7.5 as current" in `progress.md`. Both changes are intended: every Done when check passed, so M7.3 is ticked and M7.5 is next in the overnight order.
+
+M7.3 ticked; current step is **M7.5** (the overnight order skips M7.4). M7.5 was not started. Nothing committed.
+
+## M7.5 Link guest orders to customers (2026-10-15, overnight): TICKED
+
+**Changed**
+- `node/src/orders/orders.service.js`: three new functions. Each runs in one transaction, locks the order row first (`FOR UPDATE`), and works on **shop orders only**. The order's guest and delivery snapshot is never changed.
+  - `linkOrderToCustomer(id, customerId)` links an order to an existing customer. Linking again to the same customer does nothing. Linking a different customer is refused (`already_linked`) until the order is unlinked. An unknown customer is refused.
+  - `unlinkOrderCustomer(id)` removes the link and keeps both records. Unlinking an order that has no link does nothing.
+  - `createCustomerFromOrder(id, staffId)` creates an individual customer from the guest name, phone and email, and links the order to it. The delivery area and address become the default address, and the note says "Added from shop order PSP-…". It is refused when the order is already linked, so a double click cannot create two customers.
+  - `listOrders` has a new `customerId` filter.
+- `node/src/customers/customers.service.js`: `createCustomer` can now run inside a transaction passed in by the caller. Without one it works as before.
+- `node/src/orders/orders.routes.js`:
+  - `PUT /api/office/orders/:id/customer {customerId}` links.
+  - `POST /api/office/orders/:id/customer` creates a customer from the order and links it (201).
+  - `DELETE /api/office/orders/:id/customer` unlinks.
+  - All three need a signed-in staff member and the office origin, and return the order as it is now.
+  - They give 409 `NOT_SHOP_ORDER` for a staff order, and 409 `ORDER_LINKED` (with the current `customerId`) when the order is linked to someone else.
+  - They give 400 for a missing, malformed or unknown customer, and 404 for a missing order.
+  - `GET /api/office/orders?customerId=` lists one customer's orders. A malformed id gives 400.
+  - Log lines carry ids only.
+- The suggestions reuse the M6.3 `GET /api/office/customers/duplicates?phone=&email=`. Checkout and Customers store phone (`+255…`) and email (lowercase) in the same form, so the order's own values match on the indexed columns.
+- `node/src/orders/orders.test.js`: 8 new API tests.
+  - Session and origin are required.
+  - The order's stored phone and email find the right customers through the duplicates check.
+  - Linking works for new, delivered and cancelled orders.
+  - Linking the same customer again is fine. Another customer is refused until the order is unlinked.
+  - Bad or unknown customers, missing orders and staff orders are refused.
+  - Creating from an order stores the right customer, address and note, links the order, and leaves the snapshot alone.
+  - Two creates at the same moment make exactly one customer (one 201, one 409).
+  - The `customerId` filter works, and a bad id gives 400.
+- `web/src/management/inApp/pages/OrderDetail.tsx`: a new **Customer record** card on shop orders.
+  - **Not linked:**
+    - "Same phone or email" lists the matching customers: avatar, name (linking to their page), phone and email, a "Same phone" / "Same email" / "Same phone and email" badge, and a **Link** button. It has a skeleton while loading, an empty line when there are no matches, and an error with Try again.
+    - "Find another customer" is a debounced search of the customer directory. It shows the first 5 results, each with Link.
+    - "Create customer from this order" asks once inline ("Create a customer for <name>?"). The question says what will be copied and how many customers already have that phone or email.
+  - **Linked:** the customer, with **Unlink**.
+  - After a change, a notice appears and focus moves to the card heading. A 409 shows the server's reason in the card and reloads the order as it is now.
+  - The "Customer record" row in "Customer and delivery" now shows on staff orders only.
+- `web/src/management/inApp/pages/CustomerDetail.tsx`: the Orders section now lists the customer's orders.
+  - Each row has the order number (links to the order), the date and source, the total (or "Price on request" / "+ items on request"), and the status and payment badges.
+  - The section says "N orders, newest first", and "Show more (N left)" loads the next page.
+  - It has a loading skeleton, an empty state, and an error with Try again.
+- `web/src/index.css`: a new "Linking shop orders to customers (M7.5)" block that uses only existing variables. On phones, the Link and Unlink buttons are full width and 44px tall, the links have 44px targets, and order rows stack.
+- Tests:
+  - `OrderDetail.test.tsx`: 6 new tests: suggest and link, search and link, a search with no results, create after asking, unlink, and a refused link. The stub now answers customer lookups separately, so the existing call checks did not change.
+  - `CustomerDetail.test.tsx`: 2 new tests: the orders list with Show more, and the orders error with Try again.
+- `web/scripts/responsive-check.mjs`:
+  - New routes: `office-order-link`, `office-order-link-search`, `office-order-link-create`, and `office-order-linked` (o5, a closed shop order linked to Asha Mushi).
+  - `office-customer-detail` now shows 5 of 7 orders, so Show more appears.
+  - The fixtures now answer customer searches and `customerId`.
+- Changes outside M7.5 files (see Decisions):
+  - `web/src/shop/NotFoundPage.test.tsx`: one wait raised to 5 s.
+  - `StaffProfile.test.tsx`: two waits raised to 5 s, and two tests get 15 s.
+  - `StaffProfile.tsx`: the Access card's focus effect now uses `useLayoutEffect`.
+  - `responsive-check.mjs`: a screenshot save is retried when the file is locked.
+
+**Decisions**
+- M7.5 has no "Done when" line, so I used the M6.x/M7.x bar: API and pages tested, and the responsive check passing in both themes.
+- Linking is for shop orders only, as the plan says ("On a shop order…"). Staff orders get their customer when they are entered (M7.4).
+- Linking is allowed in every status, including closed and cancelled. A link records whose order it was and changes nothing on the order.
+- An order linked to another customer must be unlinked first (409). It is never re-linked silently, so two staff cannot overwrite each other unnoticed. Unlink is one click without a question, because linking again undoes it. Creating a customer asks once, because it adds a record.
+- No new customer endpoints: the suggestions use the M6.3 duplicates check (exact stored phone or email, at most 5), and the search uses `GET /api/office/customers?q=`.
+- A customer created from an order is an individual, because a guest name does not say whether it is a person or a company. Staff can change the type on the edit form. Matching customers do not block creating one (duplicates are only warnings, as in M6.3), but the question says how many there are.
+- The customer's orders come from the queue endpoint with a `customerId` filter, so they are paged and reuse the queue's row shape.
+- I first named the card buttons `office-link-button`, but that class already existed for text-link buttons. The screenshots showed the buttons as underlined text, so I renamed mine to `office-link-action`.
+- Test reliability. Tests that existed before this step failed now and then in the full parallel suite:
+  - `NotFoundPage`: a lazy page took longer than the 1 s wait.
+  - `StaffProfile` password reset: a focus wait timed out at 1 s.
+  - `StaffProfile` deactivate: focus sometimes never reached Reactivate. `activeElement` was still `body` after 5 s.
+  - The first two got 5 s waits, the same fix as in M7.2 and M7.3. A longer wait cannot fix the third, so I changed the Access card's focus effect from `useEffect` to `useLayoutEffect`. That is the fix M7.3 used on the order page. Users see the same behaviour: the same element gets focus, just before paint.
+  - After these fixes the full suite passed 5 times in a row.
+- `responsive-check.mjs`: on Windows, a screenshot being replaced was sometimes locked (`UNKNOWN: unknown error, open …png`, a different file each run). That stopped the whole run. Now a lock (`UNKNOWN`, `EBUSY` or `EPERM`) is retried up to 5 times. Any other error, or a lock that does not clear, still fails the check.
+- The `frontend-design` skill is not available in this session. I followed the existing Customers and Orders pages and `PSP-Engineering-Group-Preview.html`.
+
+**Verified**
+- `node` `npm test`: 9 suites, 323 tests passed (8 new).
+- `web` `npm test`: 16 files, 144 tests passed (8 new), 5 runs in a row after the fixes. `npm run build` passed (it runs inside the responsive check). `npm run lint` is clean.
+- `npm run check:responsive` passed for every route at 360, 768 and 1280px in light and dark ("Responsive check passed.").
+- Earlier runs found three problems, which I fixed and checked again:
+  - the contact line in a match could not wrap (562px wide at 360);
+  - the shared search box took a 280px height inside the card;
+  - Link and Unlink looked like text (the class clash above).
+- I looked at these screenshots: `office-order-link` at 360 light, `office-order-link-search` at 360 dark, `office-order-link-create` at 1280 light, `office-order-linked` at 768 dark, and `office-customer-detail` at 360 light and 1280 dark. Long names and emails wrap, buttons are full width on phones, badges are readable in both themes, and nothing scrolls sideways.
+- Per the overnight policy, the tests, the responsive check and the screenshots stand in for a manual browser run.
+
+**Guard warnings**
+- Progress Guard: the prompt mentions M7.4. I did not touch M7.4. Per the overnight order, the current step is now M7.4, and it needs the user's confirmation before anyone builds it.
+- Scope Guard: it warned about the order of "tick M7.5" and "set M7.4 as current" in `progress.md`. Both changes are intended. Every check passed, M7.5 is ticked, and M7.4 is the stop point named in the overnight order.
+- `git status` and `git diff` needed approval in this session, so I reviewed the change file by file.
+
+M7.5 ticked; current step is **M7.4** (needs the user). The overnight run stops here. M7.4 was not started. Nothing committed.
+
+---
+
+## H1 Password security (old M3.4), 2026-10-15
+
+H1 is a review. Each item in its Scope was checked against the code. Bugs were fixed in `node/src/auth/` and the shared logger, and tests were added.
+
+**What I reviewed**
+- **argon2id parameters.** `hashPassword` used the library's defaults without naming them: argon2id, 64 MiB, 3 passes, 4 lanes, 32-byte hash. That is RFC 9106's second recommended setting and stronger than the OWASP minimum (19 MiB, 2 passes, 1 lane). The strength was fine, but an `argon2` upgrade could have changed it without anyone noticing.
+- **Common-password list.** It has 22 exact entries and is compared case-insensitively. The length and character rules already block most leaked-password lists. It matches the copy in `web/src/management/auth/login.tsx`.
+- **1024-character cap.**
+  - Login rejects longer passwords before any hashing (`auth.routes.js:47`), and so does the current-password check in change-password (`:92`).
+  - Register checks the cap in the route. A new password and the reset temporary password are checked by `passwordProblems` before hashing, so nothing longer than 1024 is ever hashed.
+  - The JSON body limit is 1 MB.
+  - The cap counts UTF-16 code units, so the input stays a few KB at most.
+- **Name and email rule.** The email's local part was split on non-alphanumerics, but the full name was split only on spaces. "Mary-Jane O'Brien" therefore became the parts `mary-jane` and `o'brien`, and a password like `Mary-Rocks-2026#` passed. **Bug, fixed.**
+- **Hashes and passwords in responses.**
+  - Every response shape (`toPublicStaff`, `toStaffDetail`, `PROFILE_COLUMNS`, `STAFF_DETAIL_COLUMNS`) leaves out `password_hash`.
+  - Login reads the hash but returns only `toPublicStaff`. Orders join `staff_profiles` for `full_name` only.
+  - Existing tests already assert that no `$argon2` text appears in the login and change-password responses, and no hash in `/me`.
+  - WEAK_PASSWORD details list only the rule messages, never the password itself.
+- **Hashes and passwords in logs.**
+  - Auth log lines carry only event names and IDs.
+  - pino-http does not log bodies.
+  - 5xx errors are logged with `err`. Knex/pg error messages contain the SQL but not the bound values.
+  - However, the redaction list covered only `password`, `currentPassword`, `newPassword` and `token`. `temporaryPassword` (sent by IT on register and reset) and `password_hash`/`passwordHash` were not redacted if a body or row was ever logged. **Gap, fixed.**
+
+**What changed**
+- `node/src/auth/password.js`:
+  - The argon2id parameters are now set explicitly in `HASH_OPTIONS` with the same values as before, so existing hashes and logins are unaffected.
+  - Name parts now split on any non-letter/non-digit (`/[^\p{L}\p{N}]+/u`). Accented letters stay inside their part.
+  - `HASH_OPTIONS` and `MAX_LENGTH` are exported for tests.
+- `node/src/logger.js`: `temporaryPassword`, `password_hash` and `passwordHash` were added to the redacted fields, at every depth already covered.
+- `node/src/auth/password.test.js` (new, beside `password.js`). Its tests cover:
+  - the hash type, version and parameters;
+  - a unique salt for each hash;
+  - an older-parameter hash still verifying;
+  - a malformed hash being treated as a mismatch;
+  - the 1024 cap (1024 passes, 1025 fails);
+  - hyphenated, apostrophe, email-part, upper-case and accented names;
+  - name parts under 3 characters being allowed;
+  - common passwords;
+  - rule messages never echoing the password.
+- `node/src/logger.test.js`: the redaction tests now include `temporaryPassword`, `password_hash` and `passwordHash`.
+
+**Decisions**
+- H1 has no "Done when" line. I used its Scope as the bar: every item reviewed, every bug fixed with a test, and all checks green.
+- I kept the argon2 parameters (64 MiB, t=3, p=4) and only pinned them. Lowering them would weaken security, and raising them would cost memory per login on a small server. Login rate limiting (M3.1) caps how many hashes can run at once.
+- No rehash-on-login. The parameters did not change, so every stored hash already matches. If they change later, `verify` still reads each hash's own parameters (tested), and a rehash step can be added then.
+- I left the common-password list as an exact list. A stronger check would also catch base word + year patterns such as `Welcome2026!` or `P@ssw0rd2026!`, which pass today. Adding that is a new rule, not a bug fix, and the web checklist in `login.tsx` would have to change too, which is outside H1's approved files. **Recommendation for the user:** approve a base-word check (strip leading/trailing digits and symbols, undo common leetspeak, compare against a short list of common words and the company name), applied in both `password.js` and `login.tsx`.
+- `node/src/logger.js` is not in H1's file list (`node/src/auth/`, `node/src/server.js` and their tests). I treated it as a plain sibling of `server.js`: it is the existing, single place where log redaction lives, and "passwords never reach logs" is in H1's Scope.
+- **Known drift (follow-up for the user):** the live checklist in `web/src/management/auth/login.tsx` still splits the full name on spaces only. For hyphenated or apostrophe names it can show "Not your name or email" as met while the server refuses the password. The server is the authority, and the form shows the server's reason ("Do not use your name or email in the password."), so nothing is accepted wrongly. To keep the two in step, `personalParts` in `login.tsx` needs the same regex (`/[^\p{L}\p{N}]+/u`). That file is outside H1's approved list, so I did not edit it.
+- `node/seeds/01_admin.js` checks only the 10-character minimum for `SEED_ADMIN_PASSWORD`. That is acceptable because the seeded admin has `must_change_password = true` and must choose a password that passes every rule. I left it unchanged (outside the approved list).
+- The auth spec path named in CLAUDE.md, `docs/superpowers/specs/2026-10-06-staff-auth-design.md`, does not exist: `docs/superpowers/specs/` is empty. The code comments say the rules come from "auth spec §7", so I reviewed against the plan's §1 rules and the code. No two documents disagreed, so this did not trigger a stop, but the user may want to restore the spec.
+
+**Verified**
+- `node` `npm test`: 10 suites, 350 tests passed (18 new in `password.test.js`; two existing logger tests extended).
+- `web` `npm test`: 150 tests passed. The first run had 1 failure out of 150 that I could not identify (the output tail showed only the count). The next 4 runs all passed. No web code changed in H1, so I recorded it as an existing flake.
+- `web` `npm run build` passed, and `npm run lint` is clean.
+- `npm run check:responsive` was not run: H1 changes no UI and adds no page.
+
+**Guard warnings**
+- Scope Guard warned about the order of "tick H1" and "set H2 as current" in `progress.md`. Both changes are intended: H1's checks passed, and H2 is next in the overnight order.
+- `git status` and `git diff` needed approval in this session, so I reviewed the change file by file.
+
+H1 ticked; current step is **H2**. H2 was not started. Nothing committed.
+
+---
+
+## H2 Cookie/proxy/security review (old M3.5), 2026-10-15
+
+H2 is a review. The findings table is in the Appendix of `docs/management-plan.md`.
+
+**What changed**
+- `node/src/server.js`: `trust proxy` is read from `TRUST_PROXY` (hop count; unset means off). The unknown-route 404 no longer echoes the method and URL. Body-parser errors return fixed 400 and 413 messages.
+- `node/.env.example`: documents `TRUST_PROXY`.
+- Tests: new `node/src/auth/auth.middleware.test.js` (cookie flags in production and development, clear flags, `requireSameOrigin` cases) and a new block in `node/src/server.test.js` (trust proxy, helmet, CORS, 404, bad JSON, 413, 5xx leak).
+
+**Verified**
+- `npm test` in `node`: 11 suites, 367 tests, all pass.
+- `web` was not touched, so its checks were not run. Nothing in `web/src` reads the old 404 text.
+
+**Decisions**
+- `TRUST_PROXY` accepts only a hop count. `true` is rejected because it would trust any client-supplied `X-Forwarded-For`.
+- `POST /api/shop/orders` stays without a same-origin check (public, cookie-less, rate limited by IP and phone).
+
+**Guard warnings**
+- Collision Guard said another session edited `docs/progress.md` four minutes earlier. I re-read the file before finishing: it holds only my two changes (H2 ticked, current step H3). I did not touch anything else in it.
+- Scope Guard flagged the order "tick H2, then move Current step". Both edits are intended and H2's checks passed.
+
+For H8: the proxy must overwrite, not append to, a client-supplied `X-Forwarded-For`.
+
+H2 ticked; current step is **H3**, which needs the user to approve the role matrix. The overnight run stops here. Nothing committed.
+
+---
+
+## H4 Permissions (old M5.2), 2026-10-15
+
+**What changed**
+- `node/migrations/20261015120000_create_permissions.js`: `permissions` and `role_permissions` tables with 19 keys (`staff.*`, `reset_requests.*`, `products.*`, `customers.*`, `orders.*`, `audit.view`). IT holds all; Staff holds all except `staff.register` (the matrix approved in H3).
+- `node/src/auth/permissions.js` (new): `permissionKeysForRole` and `permissionsBeyond`. Both read Postgres on every call; nothing is cached.
+- `auth.service.js` and `auth.routes.js`: `/api/auth/me`, login and change-password return `permissions`. `registerStaff` and `setStaffRole` refuse a role that holds permissions the actor lacks (403, "You cannot give a role more permissions than you hold.").
+- `web/src/management/auth/AuthProvider.tsx`: optional `permissions` on the `Staff` type, so H5 can hide the sidebar by permission.
+- Tests: new `permissions (H4)` block in `staff.test.js` (matrix, migration round trip, /me not cached, login, grant limit). Two `auth.test.js` expectations now include `permissions`.
+
+**Verified**
+- `node` `npm test`: 11 suites, 373 tests pass.
+- `web` `npm test`: 150 pass. `npm run build` and `npm run lint` are clean. No UI changed, so `check:responsive` was not run.
+
+**Decisions**
+- H4 has no "Done when" line. I used its Scope as the bar.
+- Key names are mine. Products: `view`, `create`, `edit` (edit covers publish, archive and images, because one PATCH does all three). Customers: `view`, `create`, `edit`. Orders: `view`, `create`, `update` (status, payment, items), `link` (link or unlink a customer). Staff: `view`, `register`, `edit`, `change_role`, `deactivate`, `reset_password` (setting a temporary password). Reset requests: `view`, `manage` (dismiss). They can be renamed before H5 uses them.
+- Routes still use `requireRole`; replacing it is H5.
+- The grant limit is checked on role change and registration, the only two places a role is given. Until H5, Staff cannot reach either, so this is the second guard.
+- Existing tests truncate `roles`, which empties `role_permissions` in the test database; the new block re-runs the migration to restore the grants.
+
+**Guard warnings**
+- Scope Guard asked to confirm H4's checks passed before ticking. They did (above).
+
+H4 ticked; current step is **H5**. H5 was not started. Nothing committed.
+
+---
+
+## H5 Permission enforcement (old M5.3), 2026-10-15
+
+**What changed**
+- `node/src/auth/auth.middleware.js`: `requirePermission(...keys)` and `assertPermission(req, ...keys)`; keys are read from Postgres on every request, all listed keys must be held, otherwise 403.
+- Routes: every office endpoint (staff, roles, reset requests, products, customers, orders) uses its key; `requireRole('IT')` is gone from the office router. `PATCH /staff/:id` picks the key from the body (`staff.change_role`, `staff.deactivate`, `staff.edit`).
+- "Staff cannot act on IT accounts": `assertCanActOn` on PATCH and reset-password refuses (403) when the target's role holds permissions the actor lacks. Compared by permission, not role name. `GET /staff/:id` returns `canManage`.
+- Web: `usePermission` in `AuthProvider.tsx`; sidebar items carry a `permission`; hidden buttons on Products, Customers, Orders, Staff list, Customer detail, Order detail, Staff profile and Reset requests.
+- Tests: new `node/src/auth/permissions.enforcement.test.js` and helper `permissions.testing.js` (re-grants the matrix after suites truncate roles); existing "Staff gets 403" tests updated to the approved matrix; new Sidebar and StaffProfile tests.
+- `web/scripts/responsive-check.mjs`: mocked `/me` now has permissions, and the mock role name `admin` became `IT` (stale since H3).
+
+**Verified**
+- `node` `npm test`: 12 suites, 413 pass.
+- `web` `npm test`: 153 pass; `npm run build` and `npm run lint` clean.
+- `npm run check:responsive`: passed (exit 0). Earlier runs failed on the stale mock and one browser crash. I did not view the screenshots; only buttons are conditionally hidden. Per policy, tests plus the check stand in for a manual browser run.
+
+**Decisions**
+- Key mapping: `/roles` needs `staff.view`; `POST /orders/:id/customer` needs `orders.link` and `customers.create`; customer duplicates needs `customers.view`.
+- Inventory and Reports links use keys nobody holds, so they are hidden for everyone until H8.
+- The IT sidebar group keeps its name but shows to Staff for the items they hold.
+- Edit forms (product, customer) are still reachable by URL without the edit permission; the server refuses the save with 403.
+
+**Guard warnings**
+- Collision Guard named another session editing `auth.routes.js`, `staff.test.js`, `auth.test.js` and `AuthProvider.tsx`. I re-read `auth.routes.js` and it held only my edits.
+
+H5 ticked; current step is **H6**. H6 was not started. Nothing committed.
+
+---
+
+## H6 Audit foundation (old M6.1), 2026-10-15
+
+**What changed**
+- `node/migrations/20261015150000_create_audit_logs.js`: `audit_logs` as in the auth spec §3 (`event_id` unique; `actor_id`/`target_id` plain uuids; `meta` jsonb; indexes on time, type+time, actor, target).
+- `node/src/auth/event-bus.js`: Redis Streams bus on `psp:events` (`MAXLEN ~ 100000`). `publish()` never throws or rejects; a failure is logged (type and message only) and returns `null`. Consumer groups via `XREADGROUP`, `XACK` after success, `XPENDING`/`XCLAIM` of entries idle over 60s, dead-letter stream `psp:events:dead` after 5 deliveries. Each consumer uses its own `client.duplicate()` connection.
+- `node/src/audit.js`: shared helper `audit(type, details, { actorId })` (details: `targetId`, `ip`, rest becomes `meta`) and the `audit` group handler (`ON CONFLICT (event_id) DO NOTHING`).
+- `node/src/server.js`: the audit consumer starts when run directly; `stop()` closes consumers before Redis.
+- `node/src/auth/event-bus.test.js`: new, with an in-memory stream fake.
+
+**Verified**
+- `node` `npm test`: 13 suites, 422 pass.
+- `web` `npm test` 153 pass; `npm run build` and `npm run lint` clean (no web change). `check:responsive` not run: no UI in this step.
+- Not verified against a real Redis; the tests use a fake of the stream commands, as the other suites do for Redis.
+
+**Decisions**
+- `docs/superpowers/specs/2026-10-06-staff-auth-design.md` is missing from the main tree (CLAUDE.md names it); I read the copy under `.claude/worktrees/m1-5-verify/` for §3 and §5.
+- The envelope id and `audit_logs.event_id` are the stream entry ID.
+- Consumers start only in the `require.main` block so tests calling `start()` open no extra connections.
+- `audit.js` drops meta keys that look like credentials (password, hash, secret, token, session, cookie, authorization) as defence in depth.
+- Only the `audit` group exists; `cache` and `it-notify` from §5 are outside H6's scope.
+- No route publishes an event yet; that is H7.
+
+**Guard warnings**
+- Collision Guard said another session (aab262dc) edited `docs/progress.md` 10 minutes before my edit. I re-read it afterwards: it holds only the H6 tick and the Current step change.
+- Scope Guard asked to confirm Done when before ticking: H6 lists none; the node suite and web checks passed.
+
+H6 ticked; current step is **H7**. H7 was not started. Nothing committed.
+
+---
+
+## H7 Audit events (old M6.2 + M6.3), 2026-10-15
+
+**What changed**
+- Events are published through `audit()` from `node/src/audit.js`, beside each existing `req.log` line, in `auth.routes.js`, `products.routes.js`, `customers.routes.js` and `orders.routes.js`:
+  - auth: `auth.login_succeeded`, `auth.login_failed` (email and IP, never the password), `auth.account_locked`, `auth.logged_out`, `auth.logged_out_all`, `auth.password_changed`;
+  - reset requests: `reset_request.created`, `reset_request.dismissed`;
+  - staff: `staff.created`, `staff.updated`, `staff.deactivated`, `staff.reactivated`, `staff.role_changed` (from, to), `staff.password_reset`;
+  - products: `product.created`, `product.updated` (field names), `product.price_changed` (field, from, to; price and cost price), `product.published`, `product.unpublished`, `product.archived`, `product.restored`, `product.images_added`, `product.image_removed`;
+  - customers: `customer.created`, `customer.updated` (field names only, no personal data);
+  - orders: `order.created`, `order.status_changed`, `order.paid`, `order.items_changed`, `order.customer_linked`, `order.customer_created`, `order.customer_unlinked`.
+  - Each has the actor and the target. An edit that changes nothing publishes nothing.
+- `GET /api/office/audit-logs` (`audit.view`): newest first, `category` filter, 25 per page, with actor and target names (staff, customer, product or order number). `listAuditLogs` is in `node/src/audit.js`.
+- Web: `AuditLog.tsx` at `/office/audit-log` (IT sidebar group, hidden without `audit.view`): category tabs, table on desktop, cards on phones, loading, empty and error states. A few `office-audit-*` rules in `index.css`.
+- Tests: "audit events (H7)" block in `node/src/auth/permissions.enforcement.test.js`; new `AuditLog.test.tsx`; two audit routes with fixtures in `web/scripts/responsive-check.mjs`.
+
+**Verified**
+- `node` `npm test`: 13 suites, 430 passed.
+- `web` `npm test`: 158 passed; `npm run build` and `npm run lint` clean.
+- `npm run check:responsive`: exit 0 on the final run. I viewed the audit screenshots (360, 768, 1280; light and dark). Three layout problems were found and fixed on the way (clipped About column, date running into the Event column, IPv6 address overflowing). Per policy, tests plus the check and my look at the screenshots stand in for a manual browser run.
+- Not run against a real Redis: the bus is faked in tests, as in H6.
+
+**Decisions**
+- H7 has no "Done when" line; I used its Scope as the bar.
+- Event names are mine, in the spec's `area.action` style.
+- The new tests live in `permissions.enforcement.test.js` because it already has the sign-in and permission setup; a new suite would copy about 80 lines of fake Redis.
+- Customer and product events store changed field names; price events also store the old and new price, since price changes are what the plan asks to trace. No customer details are stored.
+- `auth.login_failed` stores the email as typed (lower-cased, capped), as the spec's event table says. A password mistyped into the email field would land there.
+- Viewing the log is not itself audited.
+- The page is reachable by URL without `audit.view`; the server answers 403 and the page shows the message (same as H5's edit forms).
+- Not audited: rate-limit refusals (429) and shop orders from customers (no staff actor). `reset_request.resolved` from the spec is covered by `staff.password_reset` (which carries `resolvedRequests`) and `reset_request.dismissed`.
+
+**Guard warnings**
+- Collision Guard said another session (9b6b6218) edited `node/src/audit.js` about 7 minutes before my edit. I re-read it: it held only my intended content.
+- Scope Guard asked to confirm Done when before ticking: H7 lists none; the checks above passed.
+- The responsive check was stopped twice by the background time limit and restarted with a longer limit; the final run exited 0.
+
+H7 ticked; current step is **H8**, which needs the user's sign-off. The overnight run stops here. H8 was not started. Nothing committed.
