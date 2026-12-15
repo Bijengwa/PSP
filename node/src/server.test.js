@@ -74,8 +74,8 @@ describe('proxy, headers and error responses', () => {
   });
 
   test('CORS allows only the configured origin, with credentials', async () => {
-    const allowed = await request(app).get('/api/health').set('Origin', 'http://localhost:5173');
-    expect(allowed.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    const allowed = await request(app).get('/api/health').set('Origin', 'http://localhost:5175');
+    expect(allowed.headers['access-control-allow-origin']).toBe('http://localhost:5175');
     expect(allowed.headers['access-control-allow-credentials']).toBe('true');
     const foreign = await request(app).get('/api/health').set('Origin', 'https://evil.example.com');
     expect(foreign.headers['access-control-allow-origin']).not.toBe('https://evil.example.com');
@@ -91,7 +91,7 @@ describe('proxy, headers and error responses', () => {
   test('malformed JSON gets a fixed 400 message with no parser details', async () => {
     const res = await request(app)
       .post('/api/auth/login')
-      .set('Origin', 'http://localhost:5173')
+      .set('Origin', 'http://localhost:5175')
       .set('Content-Type', 'application/json')
       .send('{"email": oops');
     expect(res.status).toBe(400);
@@ -101,7 +101,7 @@ describe('proxy, headers and error responses', () => {
   test('an oversized body gets a fixed 413', async () => {
     const res = await request(app)
       .post('/api/auth/login')
-      .set('Origin', 'http://localhost:5173')
+      .set('Origin', 'http://localhost:5175')
       .send({ email: 'x'.repeat(1024 * 1024 + 10) });
     expect(res.status).toBe(413);
     expect(res.body.error.message).toBe('Request body too large');

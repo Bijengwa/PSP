@@ -5,8 +5,8 @@
   --shop-quote: #9a4a06;
   --shop-quote-soft: #fdefd9;
   --shop-on-navy: #ffffff;
-  --shop-on-navy-muted: #c9d6dd;
-  --shop-navy-rule: #2b4b5e;
+  --shop-on-navy-muted: #dccdbf;
+  --shop-navy-rule: #5a4332;
   --shop-ok: #166534;
   --shop-ok-soft: #dcf5e4;
 
@@ -3408,16 +3408,16 @@ a.shop-cart-line-name:hover {
   :root,
   :root[data-theme='dark'] {
     color-scheme: light;
-    --ink: #0f2326;
-    --ink-muted: #4a5f63;
-    --ink-subtle: #56696d;
-    --border: #cfdcdd;
-    --border-strong: #7d9093;
+    --ink: #2b1d14;
+    --ink-muted: #6b584b;
+    --ink-subtle: #6f5c4f;
+    --border: #e2d3c3;
+    --border-strong: #8a7565;
     --surface: #ffffff;
-    --surface-muted: #e8eff0;
+    --surface-muted: #f1e8de;
     --page: #ffffff;
-    --primary: #0a6b6b;
-    --primary-soft: #d6eeec;
+    --primary: #6f4226;
+    --primary-soft: #eadfd2;
     --on-primary: #ffffff;
   }
 

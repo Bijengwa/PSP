@@ -130,7 +130,7 @@ const { hashPassword } = require('./password');
 const sessions = require('./session.store');
 const { requireAuth, requireRole } = require('./auth.middleware');
 
-const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5175';
 const PASSWORD = 'Correct-Horse-42!';
 const ADMIN = { email: 'admin@psp.test', fullName: 'Asha Admin' };
 const INACTIVE = { email: 'former@psp.test', fullName: 'Former Staff' };

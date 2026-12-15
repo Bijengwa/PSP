@@ -76,7 +76,7 @@ const { app } = require('../server');
 const { hashPassword } = require('./password');
 const sessions = require('./session.store');
 
-const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5175';
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
 let adminId;

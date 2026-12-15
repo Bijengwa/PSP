@@ -138,7 +138,7 @@ const { hashPassword } = require('../auth/password');
 const sessions = require('../auth/session.store');
 const { onlyLive } = require('./products.service');
 
-const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5175';
 
 let adminCookie;
 let staffCookie;

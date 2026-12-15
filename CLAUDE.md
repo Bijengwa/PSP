@@ -86,3 +86,13 @@ file or folder is needed, propose the path and ask before creating it.
 - Prefer small, reviewable changes.
 - Do not install dependencies unless necessary, and say why.
 - Do not rewrite working architecture without explaining why first.
+
+---
+
+## PROFF standards
+
+Read [../PROFF-STANDARDS.md](../PROFF-STANDARDS.md) first, before any work on this app. Follow its port, stack, security, money, UI, and git rules so PROFF apps do not collide.
+
+This app's ports are: API 5100, web 5175.
+
+Do not change these ports without updating the registry in `../PROFF-STANDARDS.md` first. Always use `strictPort`.

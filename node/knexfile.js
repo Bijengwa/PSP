@@ -29,10 +29,22 @@ function sslFromEnv() {
   return ssl;
 }
 
-function baseConfig({ database, ssl = false }) {
+// Production only: when DATABASE_URL is set (Neon), it replaces the discrete
+// DB_* settings. Use the pooled Neon URL for the API; run migrations with
+// DATABASE_URL pointing at DATABASE_URL_UNPOOLED (see .env.example).
+// Development and test never use it: local runs stay on the local database.
+function connectionFromUrl() {
+  return {
+    connectionString: process.env.DATABASE_URL,
+    statement_timeout: intFromEnv('DB_STATEMENT_TIMEOUT_MS', 30000),
+  };
+}
+
+function baseConfig({ database, ssl = false, useUrl = false }) {
+  const urlMode = useUrl && Boolean(process.env.DATABASE_URL);
   return {
     client: process.env.DB_CLIENT || 'pg',
-    connection: {
+    connection: urlMode ? connectionFromUrl() : {
       host: process.env.DB_HOST,
       port: intFromEnv('DB_PORT', 5432),
       database,
@@ -64,5 +76,9 @@ module.exports = {
 
   test: baseConfig({ database: process.env.DB_TEST_NAME || 'psp_test' }),
 
-  production: baseConfig({ database: process.env.DB_NAME, ssl: sslFromEnv() }),
+  production: baseConfig({
+    database: process.env.DB_NAME,
+    ssl: sslFromEnv(),
+    useUrl: true,
+  }),
 };

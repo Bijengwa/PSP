@@ -347,7 +347,7 @@ describe('customers API (GET /api/office/customers)', () => {
 });
 
 describe('add and edit customers (POST, GET, PATCH /api/office/customers)', () => {
-  const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+  const ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5175';
   const post = (body) =>
     request(app).post('/api/office/customers').set('Cookie', staffCookie).set('Origin', ORIGIN).send(body);
   const patch = (id, body) =>
