@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { apiRequest, apiUrl } from '../../../api/client'
 import '../../auth/auth.css'
@@ -50,6 +50,7 @@ export default function ProductImport() {
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [pickError, setPickError] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
   const [state, setState] = useState<State>({ status: 'idle' })
 
   function choose(next: File | null) {
@@ -65,6 +66,17 @@ export default function ProductImport() {
     } else {
       setFile(next)
     }
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    setDragging(false)
+    if (event.dataTransfer.files.length > 1) {
+      setFile(null)
+      setPickError('Choose one Excel file at a time.')
+      return
+    }
+    choose(event.dataTransfer.files[0] ?? null)
   }
 
   async function submit(event: FormEvent) {
@@ -113,30 +125,59 @@ export default function ProductImport() {
         <h2 id="import-steps">How it works</h2>
         <ol className="office-card-sub">
           <li>
-            Download the{' '}
-            <a href={apiUrl('/api/office/products/import-template')} download="psp-products-import.xlsx">
-              Excel template
-            </a>
-            . Its Category column has a list of PSP categories.
+            Download the Excel template below. Its Category column has a list of PSP categories.
           </li>
           <li>Fill one product per row. Name, Category and a price (or Request quotation = Yes) are needed.</li>
           <li>Upload the file. If any row has a mistake, nothing is saved and the rows to fix are listed.</li>
           <li>Products are saved as drafts. Open each one to add photos, then publish it.</li>
         </ol>
+        <div className="office-product-actions">
+          <a
+            className="button button-secondary"
+            href={apiUrl('/api/office/products/import-template')}
+            download="psp-products-import.xlsx"
+          >
+            Download Excel template
+          </a>
+        </div>
       </section>
 
       <form className="office-card" aria-labelledby="import-upload" onSubmit={(event) => void submit(event)}>
         <h2 id="import-upload">Upload</h2>
-        <label className="office-card-sub" htmlFor="import-file">
-          Excel file (.xlsx, up to 2 MB, up to 500 products)
-        </label>
-        <input
-          id="import-file"
-          ref={input}
-          type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          onChange={(event) => choose(event.target.files?.[0] ?? null)}
-        />
+        <div
+          className={`office-dropzone${dragging ? ' is-dragging' : ''}`}
+          onDragOver={(event) => {
+            event.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+        >
+          <p className="office-dropzone-title">{file ? file.name : 'Drag your Excel file here'}</p>
+          <p className="office-settings-hint">
+            {file
+              ? `${(file.size / 1024).toFixed(0)} KB. Ready to import.`
+              : 'Excel file (.xlsx), up to 2 MB and 500 products'}
+          </p>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => input.current?.click()}
+            disabled={state.status === 'uploading'}
+          >
+            {file ? 'Choose a different file' : 'Choose Excel file'}
+          </button>
+          <input
+            id="import-file"
+            ref={input}
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            className="visually-hidden"
+            tabIndex={-1}
+            aria-label="Choose Excel file"
+            onChange={(event) => choose(event.target.files?.[0] ?? null)}
+          />
+        </div>
         <div className="office-error" role="alert" hidden={!pickError}>
           {pickError}
         </div>

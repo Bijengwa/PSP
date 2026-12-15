@@ -108,7 +108,7 @@ describe('Sidebar IT group', () => {
     const nav = screen.getByRole('navigation', { name: 'Office' })
     expect(within(nav).queryByRole('heading', { name: 'IT' })).toBeNull()
     for (const name of IT_LINKS) expect(within(nav).queryByRole('link', { name })).toBeNull()
-    for (const name of ['Products', 'Add Product', 'Orders', 'Customers']) {
+    for (const name of ['Products', 'Add Product', 'Import Products', 'Orders', 'Customers']) {
       expect(within(nav).queryByRole('link', { name })).toBeNull()
     }
     expect(within(nav).getByRole('link', { name: 'Home' })).not.toBeNull()

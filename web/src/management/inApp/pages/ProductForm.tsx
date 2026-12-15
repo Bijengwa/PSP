@@ -534,7 +534,10 @@ function ProductEditor({ product, notice: initialNotice = null }: EditorProps) {
                 {product?.sku}
               </>
             ) : (
-              'New products appear on the store as soon as they are published'
+              <>
+                New products appear on the store as soon as they are published. Have many products?{' '}
+                <Link to={`${PRODUCTS_PATH}/import`}>Import them from Excel</Link>
+              </>
             )}
           </p>
         </div>

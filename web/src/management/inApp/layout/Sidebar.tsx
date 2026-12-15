@@ -24,6 +24,12 @@ const ICON_PATHS: Record<string, ReactNode> = {
       <path d="M12 8.5v7M8.5 12h7" />
     </>
   ),
+  importProducts: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5M12 18v-6M9.5 14.5L12 12l2.5 2.5" />
+    </>
+  ),
   inventory: (
     <>
       <path d="M12 3l9 4.5-9 4.5-9-4.5z" />
@@ -150,6 +156,7 @@ export const NAV_GROUPS: {
     items: [
       { label: 'Products', to: '/office/products', icon: 'products', permission: 'products.view' },
       { label: 'Add Product', to: '/office/products/new', icon: 'addProduct', permission: 'products.create' },
+      { label: 'Import Products', to: '/office/products/import', icon: 'importProducts', permission: 'products.create' },
       { label: 'Inventory', to: '/office/inventory', icon: 'inventory', permission: 'inventory.view' },
     ],
   },

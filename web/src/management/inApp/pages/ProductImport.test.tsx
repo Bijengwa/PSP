@@ -37,7 +37,7 @@ describe('ProductImport', () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
-    expect(screen.getByRole('link', { name: 'Excel template' }).getAttribute('href')).toContain(
+    expect(screen.getByRole('link', { name: 'Download Excel template' }).getAttribute('href')).toContain(
       '/api/office/products/import-template',
     )
     pick(xlsx('products.csv'))
