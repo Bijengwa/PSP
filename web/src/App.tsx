@@ -20,6 +20,7 @@ const MyProfile = lazy(() => import('./management/inApp/pages/StaffProfile').the
 const AddProduct = lazy(() => import('./management/inApp/pages/ProductForm'))
 const EditProduct = lazy(() => import('./management/inApp/pages/ProductForm').then((m) => ({ default: m.EditProduct })))
 const ProductsList = lazy(() => import('./management/inApp/pages/ProductsList'))
+const ProductImport = lazy(() => import('./management/inApp/pages/ProductImport'))
 const CustomersList = lazy(() => import('./management/inApp/pages/CustomersList'))
 const AddCustomer = lazy(() => import('./management/inApp/pages/CustomerForm'))
 const EditCustomer = lazy(() =>
@@ -86,6 +87,7 @@ export default function App() {
             {/* Sidebar routes: title-only placeholders until each module is built. */}
             <Route path="products" element={<ProductsList />} />
             <Route path="products/new" element={<AddProduct />} />
+            <Route path="products/import" element={<ProductImport />} />
             <Route path="products/:id" element={<EditProduct />} />
             <Route path="inventory" element={<PlaceholderPage title="Inventory" />} />
             <Route path="orders" element={<OrdersList />} />

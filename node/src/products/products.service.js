@@ -262,6 +262,45 @@ async function createProduct({ values, createdBy }) {
   throw new Error('Could not allocate a unique product slug');
 }
 
+// Saves many products in one transaction: all of them or none. `valuesList` has
+// already been validated. SKUs that are blank are generated; slugs come from the
+// names and never repeat within the batch. Returns { products: [{ id, sku, name }] }
+// or { error: 'sku_taken', skus } when a SKU is already in use.
+async function importProducts(valuesList, createdBy) {
+  const given = valuesList.map((values) => values.sku).filter(Boolean);
+  if (given.length) {
+    const taken = await db('products').whereIn('sku', given).pluck('sku');
+    if (taken.length) return { error: 'sku_taken', skus: taken };
+  }
+  try {
+    return await db.transaction(async (trx) => {
+      const usedSlugs = new Set();
+      const usedSkus = new Set(given);
+      const created = [];
+      for (const values of valuesList) {
+        let sku = values.sku;
+        while (!sku || (!values.sku && usedSkus.has(sku))) sku = await generateSku(values.categoryId);
+        usedSkus.add(sku);
+        const base = slugify(values.name);
+        const taken = new Set(
+          (await trx('products').where('slug', 'like', `${base}%`).select('slug')).map((row) => row.slug),
+        );
+        let slug = base;
+        for (let n = 2; taken.has(slug) || usedSlugs.has(slug); n += 1) slug = `${base}-${n}`;
+        usedSlugs.add(slug);
+        const [row] = await trx('products')
+          .insert({ ...columnsFrom({ description: '', ...values }), sku, slug, created_by: createdBy })
+          .returning('id');
+        created.push({ id: row.id, sku, name: values.name });
+      }
+      return { products: created };
+    });
+  } catch (err) {
+    if (err.code === UNIQUE_VIOLATION && String(err.constraint).includes('sku')) return { error: 'sku_taken', skus: [] };
+    throw err;
+  }
+}
+
 // `changes` holds only the fields to change. Returns { product }, null when the
 // product does not exist, or { error: 'sku_taken' }. The slug never changes, so
 // shop links stay stable. Archiving also unpublishes.
@@ -368,6 +407,7 @@ module.exports = {
   listProducts,
   findProduct,
   createProduct,
+  importProducts,
   updateProduct,
   addImages,
   countImages,

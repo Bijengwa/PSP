@@ -459,3 +459,98 @@ describe('products API', () => {
     expect((await as(adminCookie).get('/api/office/products/00000000-0000-4000-8000-000000000000')).status).toBe(404);
   });
 });
+
+describe('import from Excel', () => {
+  const { buildTemplate } = require('./products.import');
+  const CATS = [
+    { id: 1, name: 'Imaging' },
+    { id: 8, name: 'Dental' },
+  ];
+  const upload = (cookie, buffer, name = 'products.xlsx') =>
+    request(app)
+      .post('/api/office/products/import')
+      .set('Cookie', cookie)
+      .set('Origin', ORIGIN)
+      .attach('file', buffer, { filename: name, contentType: 'application/octet-stream' });
+
+  test('downloads the template as an .xlsx with every category', async () => {
+    const res = await as(staffCookie)
+      .get('/api/office/products/import-template')
+      .buffer(true)
+      .parse((r, cb) => {
+        const chunks = [];
+        r.on('data', (c) => chunks.push(c));
+        r.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/spreadsheetml/);
+    expect(res.headers['content-disposition']).toMatch(/psp-products-import\.xlsx/);
+    expect(res.body.subarray(0, 2).toString()).toBe('PK');
+    const { unzipSync, strFromU8 } = require('fflate');
+    expect(strFromU8(unzipSync(new Uint8Array(res.body))['xl/worksheets/sheet2.xml'])).toContain('Sterilization');
+  });
+
+  test('imports every row as a draft, with generated SKUs and unique slugs', async () => {
+    const file = buildTemplate(CATS, [
+      { name: 'Ultrasound Scanner', category: 'Imaging', priceTzs: '12,500,000', sku: 'us-100', specs: 'Power: 220 V', quantityInStock: 4 },
+      { name: 'Ultrasound Scanner', category: 'imaging', priceTzs: 9000000 },
+      { name: 'Dental Chair', category: 'Dental', requestQuotation: 'Yes' },
+    ]);
+    const res = await upload(staffCookie, file);
+    expect(res.status).toBe(201);
+    expect(res.body.data.imported).toBe(3);
+
+    const rows = await db('products').orderBy('created_at').select('name', 'sku', 'slug', 'is_published', 'price_tzs', 'request_quotation', 'quantity_in_stock', 'specs', 'created_by');
+    expect(rows).toHaveLength(3);
+    expect(rows.every((row) => row.is_published === false && row.created_by)).toBe(true);
+    expect(new Set(rows.map((row) => row.slug)).size).toBe(3);
+    expect(rows.map((r) => r.sku)).toContain('US-100');
+    expect(rows.find((r) => r.sku === 'US-100')).toMatchObject({ quantity_in_stock: 4 });
+    expect(rows.find((r) => r.name === 'Dental Chair')).toMatchObject({ request_quotation: true, price_tzs: null });
+  });
+
+  test('saves nothing when any row has a problem, and lists the rows', async () => {
+    const file = buildTemplate(CATS, [
+      { name: 'Good one', category: 'Imaging', priceTzs: 1000 },
+      { name: '', category: 'Imaging', priceTzs: 1000 },
+      { name: 'No price', category: 'Imaging' },
+      { name: 'Twin A', category: 'Imaging', priceTzs: 5, sku: 'TWIN' },
+      { name: 'Twin B', category: 'Dental', priceTzs: 5, sku: 'twin' },
+      { name: 'Bad category', category: 'Toys', priceTzs: 5 },
+    ]);
+    const res = await upload(adminCookie, file);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('IMPORT_INVALID');
+    const byRow = Object.fromEntries(res.body.error.details.rows.map((r) => [r.row, Object.keys(r.errors)]));
+    expect(byRow).toEqual({ 3: ['name'], 4: ['priceTzs'], 6: ['sku'], 7: ['categoryId'] });
+    expect(await db('products').count('* as n').first()).toEqual({ n: '0' });
+  });
+
+  test('a SKU already in PSP stops the whole import', async () => {
+    await as(adminCookie).post('/api/office/products', valid({ sku: 'TAKEN-1' }));
+    const file = buildTemplate(CATS, [
+      { name: 'New', category: 'Imaging', priceTzs: 10 },
+      { name: 'Clash', category: 'Imaging', priceTzs: 10, sku: 'taken-1' },
+    ]);
+    const res = await upload(adminCookie, file);
+    expect(res.status).toBe(409);
+    expect(res.body.error.details.rows[0]).toMatchObject({ row: 3 });
+    expect(await db('products').count('* as n').first()).toEqual({ n: '1' });
+  });
+
+  test('refuses other file types, renamed files and missing files', async () => {
+    expect((await upload(adminCookie, Buffer.from('name,category\nA,Imaging'), 'p.xlsx')).body.error.code).toBe('BAD_FILE_TYPE');
+    expect((await upload(adminCookie, buildTemplate(CATS, [{ name: 'A', category: 'Imaging', priceTzs: 1 }]), 'p.csv')).body.error.code).toBe('BAD_FILE_TYPE');
+    const none = await request(app).post('/api/office/products/import').set('Cookie', adminCookie).set('Origin', ORIGIN);
+    expect(none.body.error.code).toBe('NO_FILE');
+    const big = await upload(adminCookie, Buffer.alloc(2 * 1024 * 1024 + 1, 0x50));
+    expect(big.body.error.code).toBe('FILE_TOO_LARGE');
+  });
+
+  test('needs a session, the same origin and products.create', async () => {
+    const file = buildTemplate(CATS, [{ name: 'A', category: 'Imaging', priceTzs: 1 }]);
+    expect((await request(app).post('/api/office/products/import').set('Origin', ORIGIN).attach('file', file, 'p.xlsx')).status).toBe(401);
+    const cross = await request(app).post('/api/office/products/import').set('Cookie', adminCookie).attach('file', file, 'p.xlsx');
+    expect(cross.status).toBe(403);
+  });
+});
