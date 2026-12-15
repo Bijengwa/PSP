@@ -300,6 +300,9 @@ export default function ProductsList() {
         </div>
         {canCreate && (
           <div className="office-product-actions">
+            <Link className="button button-secondary" to={`${PRODUCTS_PATH}/import`}>
+              Import from Excel
+            </Link>
             <Link className="button button-primary" to={`${PRODUCTS_PATH}/new`}>
               <PlusIcon />
               Add product

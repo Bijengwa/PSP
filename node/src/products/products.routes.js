@@ -10,6 +10,7 @@ const {
   listProducts,
   findProduct,
   createProduct,
+  importProducts,
   updateProduct,
   addImages,
   countImages,
@@ -17,6 +18,7 @@ const {
   reorderImages,
 } = require('./products.service');
 const { readPhotos, storePhotos, removeFile } = require('./products.images');
+const { readSpreadsheet, readImportFile, buildTemplate } = require('./products.import');
 const { audit } = require('../audit');
 
 // Office product catalogue, mounted at /api/office/products. Every route needs a
@@ -228,6 +230,83 @@ router.post('/', requirePermission('products.create'), async (req, res) => {
     { actorId: req.staff.id },
   );
   res.status(201).json({ success: true, data: { product: result.product } });
+});
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+// The Excel template for importing products, with today's categories in its drop-down.
+router.get('/import-template', requirePermission('products.create'), async (req, res) => {
+  const file = buildTemplate(await listCategories());
+  res.set({
+    'Content-Type': XLSX_TYPE,
+    'Content-Disposition': 'attachment; filename="psp-products-import.xlsx"',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.send(file);
+});
+
+// Imports products from an Excel file made from the template. Every row is checked
+// first; if any row has a problem nothing is saved and the rows to fix are listed.
+// Imported products are drafts: photos are added later, then each is published.
+router.post('/import', requirePermission('products.create'), readSpreadsheet, async (req, res) => {
+  if (!req.file) throw httpError(400, 'Choose an Excel file (.xlsx) to import.', 'NO_FILE');
+  if (!/\.xlsx$/i.test(req.file.originalname || '')) {
+    throw httpError(400, 'Choose an Excel file (.xlsx) made from the PSP template.', 'BAD_FILE_TYPE');
+  }
+
+  const { rows } = readImportFile(req.file.buffer, await listCategories());
+  const problems = [];
+  const valuesList = [];
+  const skuRows = new Map();
+  for (const { rowNumber, input, fields: sheetFields } of rows) {
+    const parsed = await parseProduct(input, { partial: false });
+    const errors = { ...(parsed.fields || {}), ...sheetFields };
+    const values = {
+      brand: null,
+      countryOfOrigin: null,
+      specs: [],
+      priceTzs: null,
+      costPriceTzs: null,
+      requestQuotation: false,
+      quantityInStock: 0,
+      lowStockAt: 3,
+      ...(parsed.values || {}),
+      isPublished: false,
+      isFeatured: false,
+    };
+    if (!errors.priceTzs && input.requestQuotation === false && isBlank(input.priceTzs)) {
+      errors.priceTzs = 'Enter a price in whole TZS, or write Yes under Request quotation.';
+    }
+    if (values.sku && !errors.sku) {
+      if (skuRows.has(values.sku)) errors.sku = `This SKU is also on row ${skuRows.get(values.sku)}.`;
+      else skuRows.set(values.sku, rowNumber);
+    }
+    if (Object.keys(errors).length) problems.push({ row: rowNumber, name: input.name || '', errors });
+    else valuesList.push(values);
+  }
+
+  if (problems.length) {
+    throw Object.assign(
+      httpError(400, `Nothing was saved. Fix ${problems.length === 1 ? '1 row' : `${problems.length} rows`} and upload the file again.`, 'IMPORT_INVALID'),
+      { details: { rows: problems.slice(0, 100), total: problems.length } },
+    );
+  }
+
+  const result = await importProducts(valuesList, req.staff.id);
+  if (result.error === 'sku_taken') {
+    const rowsTaken = result.skus.map((sku) => ({ row: skuRows.get(sku), name: '', errors: { sku: `The SKU ${sku} is already used in PSP.` } }));
+    throw Object.assign(
+      httpError(409, 'Nothing was saved. Some SKUs are already used in PSP.', 'SKU_TAKEN'),
+      { details: { rows: rowsTaken, total: rowsTaken.length } },
+    );
+  }
+
+  req.log.info({ event: 'product.imported', count: result.products.length, by: req.staff.id }, 'Products imported');
+  for (const product of result.products) {
+    audit('product.created', { targetId: product.id, ip: req.ip, sku: product.sku, source: 'import' }, { actorId: req.staff.id });
+  }
+  res.status(201).json({ success: true, data: { imported: result.products.length, products: result.products } });
 });
 
 function idParam(req) {
