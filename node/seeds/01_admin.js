@@ -22,6 +22,16 @@ exports.seed = async function (knex) {
     .ignore();
   const role = await knex('roles').where({ name: 'IT' }).first('id');
 
+  // IT holds every permission (H3 matrix). The permissions migration can only grant
+  // roles that already exist, and on a new database this seed creates IT after it ran.
+  const permissions = await knex('permissions').select('id');
+  if (permissions.length) {
+    await knex('role_permissions')
+      .insert(permissions.map((p) => ({ role_id: role.id, permission_id: p.id })))
+      .onConflict(['role_id', 'permission_id'])
+      .ignore();
+  }
+
   await knex('staff_profiles')
     .insert({
       full_name: fullName,
