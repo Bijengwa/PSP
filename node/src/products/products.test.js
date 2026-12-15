@@ -357,8 +357,15 @@ describe('products API', () => {
 
   test('photos: upload, main image, reorder, remove, limits and type checks', async () => {
     const { id } = (await as(adminCookie).post('/api/office/products', valid())).body.data.product;
-    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
-    const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+    // Real 2x2 pictures: every photo is opened and saved again before it is stored.
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVR4nGM4ISd3Qk6OAUIBAB8mBBG4glMAAAAAAElFTkSuQmCC',
+      'base64',
+    );
+    const jpg = Buffer.from(
+      '/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABgf/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCAAHlhf//Z',
+      'base64',
+    );
     const upload = (files) => {
       const req = request(app)
         .post(`/api/office/products/${id}/images`)
@@ -387,6 +394,15 @@ describe('products API', () => {
     const fake = await upload([[Buffer.from('<?php echo 1; ?>'), 'shell.jpg']]);
     expect(fake.status).toBe(400);
     expect(fake.body.error.code).toBe('BAD_FILE_TYPE');
+
+    // A real PNG header followed by a script is not a picture, so it is refused too.
+    const disguised = await upload([[Buffer.concat([png.subarray(0, 16), Buffer.from('<script>alert(1)</script>')]), 'logo.png']]);
+    expect(disguised.status).toBe(400);
+    expect(disguised.body.error.code).toBe('BAD_FILE_TYPE');
+
+    // What is stored is the redrawn picture, not the bytes that were sent.
+    const stored = fs.readFileSync(path.join(UPLOADS, 'products', path.basename(images[0].url)));
+    expect(stored.subarray(0, 8)).toEqual(png.subarray(0, 8));
 
     const order = await request(app)
       .put(`/api/office/products/${id}/images/order`)
