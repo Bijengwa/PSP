@@ -235,7 +235,7 @@ function parseRegistration(body) {
   if (!mail) fields.email = 'Enter an email address.';
   else if (mail.length > 254 || !EMAIL_PATTERN.test(mail)) fields.email = 'Enter a valid email address.';
   if (tel.error) fields.phone = tel.error;
-  if (!REGISTRABLE_ROLES.includes(role)) fields.role = 'Choose Admin or Staff.';
+  if (!REGISTRABLE_ROLES.includes(role)) fields.role = 'Choose IT or Staff.';
   if (typeof temporaryPassword !== 'string' || !temporaryPassword) {
     fields.temporaryPassword = 'Enter a temporary password.';
   } else if (temporaryPassword.length > 1024) {
@@ -300,7 +300,7 @@ officeRouter.post('/staff', requirePermission('staff.register'), async (req, res
       details: result.problems,
     });
   }
-  if (result.error) throw httpError(400, 'Choose Admin or Staff.', 'VALIDATION_ERROR');
+  if (result.error) throw httpError(400, 'Choose IT or Staff.', 'VALIDATION_ERROR');
 
   req.log.info(
     { event: 'staff.registered', staffId: result.staff.id, role: result.staff.role, by: req.staff.id },
