@@ -43,6 +43,33 @@ describe('GET /api/health', () => {
   });
 });
 
+describe('GET /api/health: audit consumer', () => {
+  const bus = require('./auth/event-bus');
+  const redis = require('./redis');
+
+  test('reports "off" when no audit consumer runs in this process', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.body.data.audit).toBe('off');
+  });
+
+  test('reports "ok" once the audit consumer is connected, and "off" after it stops', async () => {
+    redis.connect();
+    bus.startConsumer({ group: 'health-test', handler: async () => {} });
+    try {
+      const deadline = Date.now() + 5000;
+      while (bus.consumerStatus() !== 'ok' && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      const res = await request(app).get('/api/health');
+      expect(res.body.data.audit).toBe('ok');
+    } finally {
+      await bus.stopConsumers();
+      await redis.disconnect();
+    }
+    expect(bus.consumerStatus()).toBe('off');
+  });
+});
+
 describe('proxy, headers and error responses', () => {
   test('trust proxy is off when TRUST_PROXY is unset, so X-Forwarded-For cannot spoof req.ip', () => {
     expect(app.get('trust proxy')).toBe(false);

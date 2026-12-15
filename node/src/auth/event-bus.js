@@ -114,9 +114,22 @@ const running = [];
 // The loop retries on failure, so Redis being down never crashes the API.
 function startConsumer({ group, handler, consumer = `api-${process.pid}` }) {
   const client = redis.client.duplicate();
-  client.on('error', () => {}); // state is reported by the main client
-  const state = { stopped: false, client };
+  const state = { stopped: false, client, connected: false, everFailed: false };
+  // This connection is separate from the main client, so its state is logged here.
+  // Only changes are logged, and only the message: a connection error can carry the URL.
+  client.on('ready', () => {
+    if (!state.connected) logger.info({ group }, 'Event consumer connected');
+    state.connected = true;
+  });
+  client.on('error', (err) => {
+    if (state.connected || !state.everFailed) {
+      logger.error({ group, busError: (err && (err.message || err.code)) || 'unknown' }, 'Event consumer connection error');
+    }
+    state.connected = false;
+    state.everFailed = true;
+  });
   running.push(state);
+  logger.info({ group, consumer }, 'Event consumer starting');
 
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
 
@@ -140,6 +153,14 @@ function startConsumer({ group, handler, consumer = `api-${process.pid}` }) {
   })();
 
   return state;
+}
+
+// For /api/health: 'off' when no consumer runs in this process (tests, scripts),
+// 'ok' when every consumer is connected, 'down' otherwise. The health route is
+// public, so it gives the state only, never counts or errors.
+function consumerStatus() {
+  if (running.length === 0) return 'off';
+  return running.every((state) => state.connected) ? 'ok' : 'down';
 }
 
 async function stopConsumers() {
@@ -166,4 +187,5 @@ module.exports = {
   reclaim,
   startConsumer,
   stopConsumers,
+  consumerStatus,
 };

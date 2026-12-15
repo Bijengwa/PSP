@@ -78,6 +78,8 @@ app.get('/api/health', async (req, res) => {
       api: 'ok',
       database,
       redis: redisStatus,
+      // The audit consumer writes events to audit_logs. Like Redis, reported only.
+      audit: require('./auth/event-bus').consumerStatus(),
       time: new Date().toISOString(),
     },
   });

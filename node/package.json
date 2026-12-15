@@ -33,7 +33,7 @@
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "redis": "^6.3.0",
-    "sharp": "^0.34.5"
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "jest": "^30.5.2",
